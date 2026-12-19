@@ -15,6 +15,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     MAX_LENGTH_STATE_STATE,
     PERCENTAGE,
+    Platform,
     UnitOfEnergy,
     UnitOfPower,
     UnitOfTime,
@@ -203,6 +204,7 @@ async def async_setup_entry(
 class FusewatchSensor(FusewatchEntity, SensorEntity):
     """A value of one agent."""
 
+    _platform = Platform.SENSOR
     entity_description: FusewatchSensorDescription
 
     @property
@@ -214,6 +216,7 @@ class FusewatchSensor(FusewatchEntity, SensorEntity):
 class FusewatchPriceSensor(FusewatchEntity, SensorEntity):
     """The purchase price of the current quarter."""
 
+    _platform = Platform.SENSOR
     _unrecorded_attributes = frozenset({"prices"})
 
     async def async_added_to_hass(self) -> None:
@@ -254,6 +257,7 @@ class FusewatchPriceSensor(FusewatchEntity, SensorEntity):
 class FusewatchCostSensor(FusewatchEntity, SensorEntity):
     """What one day costs according to the customer's own meter."""
 
+    _platform = Platform.SENSOR
     entity_description: FusewatchCostDescription
 
     async def async_added_to_hass(self) -> None:

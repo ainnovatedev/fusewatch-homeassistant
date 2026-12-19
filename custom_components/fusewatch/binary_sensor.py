@@ -9,6 +9,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorEntityDescription,
 )
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -71,6 +72,7 @@ async def async_setup_entry(
 class FusewatchBinarySensor(FusewatchEntity, BinarySensorEntity):
     """A yes/no value of one agent."""
 
+    _platform = Platform.BINARY_SENSOR
     entity_description: FusewatchBinarySensorDescription
 
     @property
