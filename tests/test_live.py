@@ -1,5 +1,6 @@
 """Tests for what the Live page of the portal shows on top of the reading."""
 
+import logging
 import re
 from datetime import timedelta
 from typing import Any
@@ -46,9 +47,9 @@ def _answer(aioclient_mock, **response: Any) -> None:
     aioclient_mock.get(URL, **response)
 
 
-def _asked(aioclient_mock) -> list[bool]:
-    """Return for each request whether it asked for live."""
-    return [call[1].query.get("live") == "1" for call in aioclient_mock.mock_calls]
+def _asked(aioclient_mock, part: str = "live") -> list[bool]:
+    """Return for each request whether it asked for this part."""
+    return [call[1].query.get(part) == "1" for call in aioclient_mock.mock_calls]
 
 
 async def _ask(hass_ws_client, entry_id: str) -> dict[str, Any]:
@@ -124,7 +125,8 @@ async def test_portal_without_live(
     assert _asked(aioclient_mock) == [True, False, False, False, False, True]
     assert hass.states.get(SOC).state == "64"
     assert hass.states.get(TEMPERATURE).state == "unavailable"
-    assert (await _ask(hass_ws_client, entry.entry_id))["result"] == EMPTY
+    result = (await _ask(hass_ws_client, entry.entry_id))["result"]
+    assert result == EMPTY | {"fuse": payload["fuse"]}
 
 
 async def test_reload_keeps_live(
@@ -132,7 +134,11 @@ async def test_reload_keeps_live(
 ) -> None:
     aioclient_mock.get(URL, json=payload)
     await _setup(hass, entry)
-    expected = {"received_ts": NOON_TS + 10, "live": payload["live"]}
+    expected = {
+        "received_ts": NOON_TS + 10,
+        "live": payload["live"],
+        "fuse": payload["fuse"],
+    }
     for seconds in (10, 31):  # Within the limit of the portal, and after it.
         freezer.tick(timedelta(seconds=seconds))
         assert await hass.config_entries.async_reload(entry.entry_id)
@@ -184,13 +190,15 @@ async def test_yesterday_is_not_given(
     answer = await _ask(hass_ws_client, entry.entry_id)
     assert answer["result"]["live"] == payload["live"]
     await _minutes(hass, freezer, 1)
-    assert (await _ask(hass_ws_client, entry.entry_id))["result"] == EMPTY
+    result = (await _ask(hass_ws_client, entry.entry_id))["result"]
+    assert result == EMPTY | {"fuse": payload["fuse"]}
     assert hass.states.get(TEMPERATURE).state == "31.0"
 
     # Just after midnight the portal may still answer with yesterday's history.
     await _minutes(hass, freezer, 3)
     assert _asked(aioclient_mock)[-1]
-    assert (await _ask(hass_ws_client, entry.entry_id))["result"] == EMPTY
+    result = (await _ask(hass_ws_client, entry.entry_id))["result"]
+    assert result == EMPTY | {"fuse": payload["fuse"]}
 
     payload["live"]["history"] = []
     _answer(aioclient_mock, json=payload)
@@ -229,3 +237,78 @@ async def test_sensors_do_not_outlive_live(
     assert hass.states.get(SOC).state == "64"
     assert hass.states.get(TEMPERATURE).state == "unavailable"
     assert hass.states.get(ENERGY).state == "unavailable"
+
+
+async def test_fuse_is_fresh_every_minute(
+    hass: HomeAssistant, aioclient_mock, payload, entry, freezer, hass_ws_client
+) -> None:
+    aioclient_mock.get(URL, json=payload)
+    await _setup(hass, entry)
+    for minute in range(1, 4):
+        payload["fuse"]["measured_ts"] = NOON_TS + minute * 60
+        _answer(aioclient_mock, json=payload)
+        await _minutes(hass, freezer, 1)
+        assert _asked(aioclient_mock, "fuse") == [True]
+        assert _asked(aioclient_mock) == [False]
+        result = (await _ask(hass_ws_client, entry.entry_id))["result"]
+        assert result["fuse"] == payload["fuse"]
+    assert "fuse" not in entry.runtime_data.data
+
+
+@pytest.mark.parametrize("fuse", [{}, {"fuse": None}, {"fuse": "soon"}])
+async def test_portal_without_fuse(
+    hass: HomeAssistant,
+    aioclient_mock,
+    payload,
+    entry,
+    freezer,
+    hass_ws_client,
+    caplog,
+    fuse,
+) -> None:
+    aioclient_mock.get(URL, json=payload)
+    await _setup(hass, entry)
+    del payload["fuse"]
+    _answer(aioclient_mock, json=payload | fuse)
+    caplog.clear()
+    await _minutes(hass, freezer, 2)
+    result = (await _ask(hass_ws_client, entry.entry_id))["result"]
+    assert result["fuse"] is None
+    assert result["live"] == payload["live"]
+    assert hass.states.get(SOC).state == "64"
+    assert not [
+        record
+        for record in caplog.records
+        if "fusewatch" in record.name and record.levelno >= logging.WARNING
+    ]
+
+
+async def test_readings_continue_when_only_fuse_fails(
+    hass: HomeAssistant, aioclient_mock, payload, entry, freezer, hass_ws_client
+) -> None:
+    aioclient_mock.get(URL, json=payload)
+    await _setup(hass, entry)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(re.compile(r"[?&]fuse=1"), status=503)
+    aioclient_mock.get(URL, json=payload)
+    states = []
+    for _ in range(4):
+        await _minutes(hass, freezer, 1)
+        states.append(hass.states.get(SOC).state)
+    assert _asked(aioclient_mock, "fuse") == [True, False, True, False]
+    assert states == ["unavailable", "64", "unavailable", "64"]
+    result = (await _ask(hass_ws_client, entry.entry_id))["result"]
+    assert result["fuse"] == payload["fuse"]
+
+
+async def test_fuse_is_dropped_when_it_keeps_failing(
+    hass: HomeAssistant, aioclient_mock, payload, entry, freezer, hass_ws_client
+) -> None:
+    aioclient_mock.get(URL, json=payload)
+    await _setup(hass, entry)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(re.compile(r"[?&]fuse=1"), status=503)
+    aioclient_mock.get(URL, json=payload)
+    await _minutes(hass, freezer, 6)
+    result = (await _ask(hass_ws_client, entry.entry_id))["result"]
+    assert result["fuse"] is None

@@ -271,3 +271,87 @@ test("the chosen bar, the chosen moment and the opened part stay after a refresh
   assert.equal(root.all("day")[0].attributes["aria-valuenow"], "0");
   assert.equal(root.all("details")[0].attributes.open, "");
 });
+
+const phase = (name, amp, watt, level = "room") => ({ name, amp, watt, level });
+const FUSE = {
+  measured_ts: NOW - 40, fuse_a: 25, limit_a: 23, assumed_fuse_a: null,
+  phases: [phase("L1", 11.5, 2830), phase("L2", 3.1, -710), phase("L3", null, null, null)],
+  protection: "protected", protection_text: "Hoofdzekering beschermd",
+};
+const fuse = (changes = {}) => ({ received_ts: null, live: null, fuse: { ...FUSE, ...changes } });
+const phases = (root) => root.all("phase").map((item) => item.text.replace(/\s+/g, " ").trim());
+const fuseLine = (root) => root.all("fuse").map((item) => item.text);
+
+test("each phase has its current against the limit, its direction and its level in words", async () => {
+  const { root } = await page({}, { live: fuse() });
+  assert.deepEqual(phases(root), [
+    "L1 11,5 A ruim uit net 2,8 kW", "L2 3,1 A ruim naar net 710 W", "L3 geen betrouwbare meting",
+  ]);
+  assert.deepEqual(root.all("load").map((bar) => [bar.attributes.class, bar.style.width]), [
+    ["load room", "50%"], ["load room feeding", `${(3.1 / 23) * 100}%`],
+  ]);
+  assert.deepEqual(fuseLine(root), ["Hoofdzekering 25 A, bewaakt tot 23 A · Hoofdzekering beschermd"]);
+  const en = (await page({}, { live: fuse(), language: "en" })).root;
+  assert.deepEqual(phases(en), [
+    "L1 11.5 A room from grid 2.8 kW", "L2 3.1 A room to grid 710 W", "L3 no reliable measurement",
+  ]);
+  assert.match(fuseLine(en)[0], /^Main fuse 25 A, guarded up to 23 A/);
+});
+
+test("a tight, a full and an unknown level", async () => {
+  const { root } = await page({}, { live: fuse({
+    phases: [phase("L1", 17, 3900, "tight"), phase("L2", 30, 6900, "full"), phase("L3", 5, 1100, "constructor")],
+  }) });
+  assert.deepEqual(phases(root), [
+    "L1 17,0 A krap uit net 3,9 kW", "L2 30,0 A vol uit net 6,9 kW", "L3 5,0 A uit net 1,1 kW",
+  ]);
+  assert.deepEqual(root.all("load").map((bar) => bar.attributes.class), ["load tight", "load full", "load"]);
+  assert.equal(root.all("load")[1].style.width, "100%");
+});
+
+test("an assumed fuse, and a limit that nothing guards", async () => {
+  const assumed = fuse({ fuse_a: null, limit_a: null, assumed_fuse_a: 25, protection_text: null });
+  const { root } = await page({}, { live: assumed });
+  assert.deepEqual(fuseLine(root), ["Hoofdzekering: aangenomen 25 A"]);
+  assert.equal(root.all("load")[0].style.width, "46%");
+  for (const protection of ["not_protected", "not_active", "unknown", "new-word", null]) {
+    const open = await page({}, { live: fuse({ protection, protection_text: "Zin" }) });
+    assert.deepEqual(fuseLine(open.root), ["Hoofdzekering 25 A, grens 23 A · Zin"]);
+  }
+});
+
+test("without fuse, or with nothing to tell, there is no block", async () => {
+  const without = (await page({}, { live: live() })).root.text;
+  for (const answer of [undefined, null, {}, { ...FUSE, phases: [], protection_text: null }, { phases: null }]) {
+    const { root } = await page({}, { live: { ...live(), fuse: answer } });
+    assert.equal(root.text, without);
+    assert.equal(root.all("phases").length, 0);
+  }
+  const sentence = (await page({}, { live: fuse({ phases: [], measured_ts: null }) })).root;
+  assert.equal(sentence.all("phase").length, 0);
+  assert.match(sentence.all("phases")[0].text, /Hoofdzekering beschermd/);
+  assert.doesNotMatch(sentence.all("phases")[0].text, /recente meting/);
+});
+
+test("an old measurement or an agent that is away gives no figures per phase", async () => {
+  for (const [values, changes] of [
+    [{}, { measured_ts: NOW - 301 }], [{}, { measured_ts: null }], [{ agent_online: ["off"] }, {}],
+  ]) {
+    const { root } = await page(values, { live: fuse(changes) });
+    assert.equal(root.all("phase").length, 0);
+    const text = root.all("phases")[0].text;
+    assert.match(text, /Er is geen recente meting per fase\./);
+    assert.doesNotMatch(text, /11,5|2,8 kW|bewaakt/);
+  }
+  const unreachable = await page({ agent_online: ["unavailable"] }, { live: fuse() });
+  assert.equal(unreachable.root.all("phases").length, 0);
+});
+
+test("figures per phase disappear when they grow old on the screen", async () => {
+  const { root, panel } = await page({}, { live: fuse() });
+  assert.equal(root.all("phase").length, 3);
+  mock.timers.setTime((NOW + 280) * 1000);
+  panel._update();
+  assert.equal(root.all("phase").length, 0);
+  mock.timers.setTime(NOW * 1000);
+});

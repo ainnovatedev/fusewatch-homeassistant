@@ -6,8 +6,8 @@ switch something on. The integration only reads. It cannot control anything.
 1. In Fusewatch, open **Live > Settings > Read keys for Home Assistant** and create a key.
 2. Install and restart, then go to **Settings > Devices & services > Add integration > Fusewatch** and paste the key.
 
-**Fusewatch** then appears in the sidebar: one page with the power now, what the battery will do, the electricity price
-and the costs per day. Every user of your Home Assistant sees it.
+**Fusewatch** then appears in the sidebar: one page with the power now, the current per phase, what the battery will do,
+the electricity price and the costs per day. Every user of your Home Assistant sees it.
 
 Use `binary_sensor.fusewatch_good_moment` as a trigger to start the dishwasher when electricity is cheap.
 
@@ -47,8 +47,8 @@ iets aan te zetten. De integratie leest alleen. Ze kan niets aansturen.
 2. Installeer en herstart. Ga dan naar **Instellingen > Apparaten en diensten > Integratie toevoegen > Fusewatch** en
    plak de sleutel.
 
-Daarna staat **Fusewatch** in de zijbalk: één pagina met de stroom nu, wat de accu gaat doen, de stroomprijs en de
-kosten per dag. Elke gebruiker van je Home Assistant ziet haar.
+Daarna staat **Fusewatch** in de zijbalk: één pagina met de stroom nu, de stroom per fase, wat de accu gaat doen,
+de stroomprijs en de kosten per dag. Elke gebruiker van je Home Assistant ziet haar.
 
 Gebruik `binary_sensor.fusewatch_good_moment` als trigger om de vaatwasser te starten als stroom goedkoop is. Het
 voorbeeld hierboven werkt ook hier.

@@ -73,6 +73,19 @@ def payload() -> dict[str, Any]:
             "plan": [],
             "history": [{"start_ts": NOON_TS - 300, "battery_soc": 63.5}],
         },
+        "fuse": {
+            "measured_ts": NOON_TS - 30,
+            "fuse_a": 25,
+            "limit_a": 23,
+            "assumed_fuse_a": None,
+            "phases": [
+                {"name": "L1", "amp": 12.3, "watt": 2830, "level": "room"},
+                {"name": "L2", "amp": 3.1, "watt": -710, "level": "room"},
+                {"name": "L3", "amp": None, "watt": None, "level": None},
+            ],
+            "protection": "protected",
+            "protection_text": "Main fuse protected",
+        },
     }
 
 

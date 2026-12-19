@@ -122,7 +122,7 @@ async def test_key_and_owner_stay_secret(
     )
     assert '"battery_soc": 64' in diagnostics
     assert '"has_live": true' in diagnostics
-    for private in ("battery_gain_today_eur", "0.79", "headline"):
+    for private in ("battery_gain_today_eur", "0.79", "headline", "limit_a"):
         assert private not in diagnostics
     for secret in (KEY, AGENT_ID, "Dorpsstraat 1"):
         assert secret not in diagnostics

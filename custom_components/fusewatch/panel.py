@@ -99,5 +99,9 @@ def websocket_live(
             msg["id"], websocket_api.ERR_NOT_FOUND, "Agent not found or not loaded"
         )
         return
-    received_ts, live = entry.runtime_data.live_today or (None, None)
-    connection.send_result(msg["id"], {"received_ts": received_ts, "live": live})
+    coordinator = entry.runtime_data
+    received_ts, live = coordinator.live_today or (None, None)
+    connection.send_result(
+        msg["id"],
+        {"received_ts": received_ts, "live": live, "fuse": coordinator.fuse},
+    )

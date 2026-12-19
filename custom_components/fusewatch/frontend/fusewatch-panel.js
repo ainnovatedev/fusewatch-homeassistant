@@ -21,6 +21,16 @@ const TEXTS = {
     to_grid: "Naar net",
     from_battery: "Uit de accu",
     to_battery: "In de accu",
+    phases: "Fasen",
+    no_phase: "geen betrouwbare meting",
+    no_phases: "Er is geen recente meting per fase.",
+    room: "ruim",
+    tight: "krap",
+    full: "vol",
+    main_fuse: "Hoofdzekering {fuse} A",
+    main_fuse_guarded: "Hoofdzekering {fuse} A, bewaakt tot {limit} A",
+    main_fuse_limit: "Hoofdzekering {fuse} A, grens {limit} A",
+    main_fuse_assumed: "Hoofdzekering: aangenomen {fuse} A",
     per_kwh: "per kWh",
     grid: "Net",
     house: "Huis",
@@ -106,6 +116,16 @@ const TEXTS = {
     to_grid: "To grid",
     from_battery: "From battery",
     to_battery: "To battery",
+    phases: "Phases",
+    no_phase: "no reliable measurement",
+    no_phases: "There is no recent measurement per phase.",
+    room: "room",
+    tight: "tight",
+    full: "full",
+    main_fuse: "Main fuse {fuse} A",
+    main_fuse_guarded: "Main fuse {fuse} A, guarded up to {limit} A",
+    main_fuse_limit: "Main fuse {fuse} A, limit {limit} A",
+    main_fuse_assumed: "Main fuse: assumed {fuse} A",
     per_kwh: "per kWh",
     grid: "Grid",
     house: "Home",
@@ -185,6 +205,10 @@ const DAY_ROWS = { solar: "solar_w", house: "house_w", grid: "grid_w", battery: 
 const GAP_S = 900;
 // Below this the battery or a line counts as still, as on Live.
 const IDLE_W = 50;
+// Older figures per phase are not those of now.
+const PHASES_MAX_AGE_S = 300;
+const LEVELS = ["room", "tight", "full"];
+const GUARDED = ["protected", "charging_only"];
 const COST_ITEMS = {
   electricity: ["usage", "feed_in", "grid_operator", "fixed_costs", "tax_reduction"],
   gas: ["usage", "grid_operator", "fixed_costs"],
@@ -229,11 +253,13 @@ button, select { font: inherit; color: inherit; }
   --fw-card: #fffdf8; --fw-ink: #1d1b17; --fw-mute: #786f62; --fw-track: #ebe5d8;
   --fw-solar: #dd8f00; --fw-grid: #3a76b6; --fw-house: #0f9772; --fw-battery: #7357d2;
   --fw-charge: #a48ff7; --fw-sell: #6fa9e2; --fw-normal: #34c28f; --fw-hold: #f472b6; --fw-none: #5d7189;
+  --fw-room: #3f9b62; --fw-tight: #e08300; --fw-full: #c8402a;
 }
 :host(.dark) {
   --fw-card: #191c22; --fw-ink: #edf0f5; --fw-mute: #98a1ad; --fw-track: #2c323c;
   --fw-solar: #f8b63d; --fw-grid: #6fa9e2; --fw-house: #3fc99d; --fw-battery: #a48ff7;
   --fw-none: #6a6358;
+  --fw-room: #4fbf7c; --fw-tight: #f5a524; --fw-full: #f06a4f;
 }
 :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 header {
@@ -325,6 +351,17 @@ p { margin: 0; overflow-wrap: anywhere; }
 .dim .filled, .dim .soc { opacity: .5; }
 @keyframes stream { to { stroke-dashoffset: -18; } }
 @media (prefers-reduced-motion: reduce) { .dots { animation: none; } }
+.phases { max-width: 400px; margin: 16px auto 0; padding-top: 12px; border-top: 1px solid var(--fw-track); color: var(--fw-ink); }
+.phases .muted { color: var(--fw-mute); }
+.phases ul { margin: 0 0 12px; padding: 0; list-style: none; }
+.phase { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 6px 0; font-variant-numeric: tabular-nums; }
+.phase strong { margin-right: 4px; font-weight: 600; }
+.gauge { grid-column: 1 / -1; height: 10px; border-radius: 5px; overflow: hidden; background: var(--fw-track); }
+.load { --c: var(--fw-mute); height: 100%; background: var(--c); }
+.load.room { --c: var(--fw-room); } .load.tight { --c: var(--fw-tight); } .load.full { --c: var(--fw-full); }
+.load.feeding { background: repeating-linear-gradient(135deg, var(--c) 0 4px, transparent 4px 8px); }
+.phase .flowing { text-align: right; }
+.fuse { font-size: 13px; }
 .advice { display: flex; flex-direction: column; justify-content: center; }
 .doing { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 500; }
 .swatch { flex: none; display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--mode); }
@@ -567,7 +604,7 @@ class FusewatchPanel extends HTMLElement {
       return;
     }
     if (entryId !== this._entryId) return;
-    this._live = answer?.live ? answer : undefined;
+    this._live = answer?.live || answer?.fuse ? answer : undefined;
     this._update();
   }
 
@@ -593,7 +630,7 @@ class FusewatchPanel extends HTMLElement {
       this._loadAgents();
     }
     const seen = [
-      this._language, this._narrow, this._entryId, this._agents, this._agentsFailed, this._live,
+      this._language, this._narrow, this._entryId, this._agents, this._agentsFailed, this._live, this._phasesCurrent(states),
       this._hass.dockedSidebar, this._hass.kioskMode, this._hass.themes?.darkMode, this._hass.locale, this._hass.config?.time_zone,
       Math.floor(Date.now() / 1000 / QUARTER), ...Object.values(states),
     ];
@@ -774,7 +811,62 @@ class FusewatchPanel extends HTMLElement {
     drawing.append(svg("rect", { class: "node", x: 149, y: 128, width: 60, height: 60, rx: 14 }),
       this._icon("agent", 179, 158, 30));
     drawing.setAttribute("aria-label", `${this._t(live ? "flow" : "last_flow")}: ${spoken.join("; ")}`);
-    return el("section", { class: "card flow" }, drawing);
+    return el("section", { class: "card flow" }, drawing, this._phases(states));
+  }
+
+  _phasesCurrent(states) {
+    const measured = this._live?.fuse?.measured_ts;
+    return states.agent_online?.state !== "off" && isNumber(measured) && Date.now() / 1000 - measured <= PHASES_MAX_AGE_S;
+  }
+
+  _phases(states) {
+    const data = this._live?.fuse;
+    const phases = list(data?.phases).filter(Boolean);
+    if (this._unreachable || (!phases.length && !data?.protection_text)) return undefined;
+    const current = this._phasesCurrent(states);
+    const block = el("div", { class: "phases" }, el("h2", {}, this._t("phases")));
+    if (phases.length) {
+      block.append(current
+        ? el("ul", { role: "list" }, ...phases.map((phase) => this._phase(phase, data.limit_a ?? data.assumed_fuse_a ?? data.fuse_a)))
+        : el("p", { class: "muted" }, this._t("no_phases")));
+    }
+    const line = [this._fuseText(data, current || !phases.length), data.protection_text].filter(Boolean).join(" · ");
+    if (line) block.append(el("p", { class: "fuse muted" }, line));
+    return block;
+  }
+
+  _phase({ name, amp, watt, level }, limit) {
+    const row = el("li", { class: "phase" });
+    if (!isNumber(amp)) {
+      row.append(el("strong", {}, String(name)), el("span", { class: "muted" }, this._t("no_phase")));
+      return row;
+    }
+    const known = LEVELS.includes(level);
+    const feeding = watt < 0;
+    row.append(
+      el("span", {}, el("strong", {}, `${name} `), `${this._number(amp, 1)} A`,
+        known ? el("span", { class: "muted" }, ` ${this._t(level)}`) : undefined),
+    );
+    if (isNumber(watt)) {
+      const direction = watt ? `${this._t(feeding ? "to_grid" : "from_grid").toLowerCase()} ` : "";
+      row.append(el("span", { class: "flowing" }, `${direction}${this._watts(Math.abs(watt))}`));
+    }
+    if (limit > 0) {
+      const load = el("div", { class: `load${known ? ` ${level}` : ""}${feeding ? " feeding" : ""}` });
+      load.style.width = `${Math.min(amp / limit, 1) * 100}%`;
+      row.append(el("div", { class: "gauge", "aria-hidden": "true" }, load));
+    }
+    return row;
+  }
+
+  // Only says that the limit is guarded when the portal says so.
+  _fuseText({ fuse_a: fuse, limit_a: limit, assumed_fuse_a: assumed, protection }, current) {
+    if (isNumber(assumed)) return this._t("main_fuse_assumed", { fuse: this._number(assumed, 0) });
+    if (!isNumber(fuse)) return "";
+    if (!isNumber(limit)) return this._t("main_fuse", { fuse: this._number(fuse, 0) });
+    return this._t(current && GUARDED.includes(protection) ? "main_fuse_guarded" : "main_fuse_limit", {
+      fuse: this._number(fuse, 0), limit: this._number(limit, Number.isInteger(limit) ? 0 : 1),
+    });
   }
 
   _line(name, node, watts) {

@@ -50,12 +50,19 @@ def _retry_after(response: aiohttp.ClientResponse) -> int:
 
 
 async def async_read(
-    session: aiohttp.ClientSession, key: str, language: str, *, live: bool = False
+    session: aiohttp.ClientSession,
+    key: str,
+    language: str,
+    *,
+    live: bool = False,
+    fuse: bool = False,
 ) -> dict[str, Any]:
     """Read the current state of the agent this key belongs to."""
     params = {"lang": language, "prices": "1", "quarters": "1"}
     if live:
         params["live"] = "1"
+    if fuse:
+        params["fuse"] = "1"
     try:
         async with (
             asyncio.timeout(TIMEOUT_SECONDS),

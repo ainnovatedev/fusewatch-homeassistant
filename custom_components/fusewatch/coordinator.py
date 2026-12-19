@@ -39,6 +39,8 @@ _READINGS: HassKey[dict[str, tuple[float, dict[str, Any]]]] = HassKey(DOMAIN)
 # which may come a fraction early, from waiting another minute.
 LIVE_INTERVAL_SECONDS = 5 * 60 - 5
 LIVE_MAX_AGE_SECONDS = 15 * 60
+# An old answer must not keep saying that the main fuse is protected.
+FUSE_MAX_AGE_SECONDS = 5 * 60
 
 
 @dataclass
@@ -49,6 +51,9 @@ class Live:
     failed: bool = False
     received_ts: int = 0
     data: dict[str, Any] | None = None
+    fuse_failed: bool = False
+    fuse_received_ts: int = 0
+    fuse: dict[str, Any] | None = None
 
 
 _LIVE: HassKey[dict[str, Live]] = HassKey(f"{DOMAIN}_live")
@@ -105,6 +110,12 @@ class FusewatchCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return self._live.data is not None
 
     @property
+    def fuse(self) -> dict[str, Any] | None:
+        """Return the current per phase and the main fuse, unless it is too old."""
+        age = dt_util.utcnow().timestamp() - self._live.fuse_received_ts
+        return self._live.fuse if age <= FUSE_MAX_AGE_SECONDS else None
+
+    @property
     def live_today(self) -> tuple[int, dict[str, Any]] | None:
         """Return when live was received and its contents, unless of a past day."""
         received_ts, live = self._live.received_ts, self._live.data
@@ -138,12 +149,16 @@ class FusewatchCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             or asked - self._live.asked >= LIVE_INTERVAL_SECONDS
         )
         self._live.failed = False
+        # The same for fuse, which is otherwise asked every minute.
+        ask_fuse = not self._live.fuse_failed
+        self._live.fuse_failed = False
         try:
             data = await async_read(
                 async_get_clientsession(self.hass),
                 self.config_entry.data[CONF_API_KEY],
                 portal_language(self.hass),
                 live=ask_live,
+                fuse=ask_fuse,
             )
         except FusewatchAuthError:
             raise ConfigEntryAuthFailed(
@@ -157,6 +172,7 @@ class FusewatchCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ) from None
         except FusewatchConnectionError as err:
             self._live.failed = ask_live
+            self._live.fuse_failed = ask_fuse
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key="cannot_connect",
@@ -168,5 +184,9 @@ class FusewatchCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._live.asked = asked
             self._live.received_ts = int(dt_util.utcnow().timestamp())
             self._live.data = live if isinstance(live, dict) else None
+        fuse = data.pop("fuse", None)
+        if ask_fuse:
+            self._live.fuse_received_ts = int(dt_util.utcnow().timestamp())
+            self._live.fuse = fuse if isinstance(fuse, dict) else None
         async_remember_reading(self.hass, agent_id, data)
         return data
