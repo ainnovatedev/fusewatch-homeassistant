@@ -1,0 +1,348 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Fusewatch koppelen",
+        "description": "Plak de leessleutel van je agent. Daarmee kan Home Assistant alleen lezen, niets aansturen.",
+        "data": {
+          "api_key": "Leessleutel"
+        },
+        "data_description": {
+          "api_key": "Begint met fwl_. In Fusewatch: Live, Instellingen, Leessleutels voor Home Assistant."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Nieuwe leessleutel nodig",
+        "description": "Fusewatch accepteert de sleutel niet meer. Maak een nieuwe voor dezelfde agent en plak hem hier.",
+        "data": {
+          "api_key": "Leessleutel"
+        },
+        "data_description": {
+          "api_key": "Begint met fwl_. In Fusewatch: Live, Instellingen, Leessleutels voor Home Assistant."
+        }
+      },
+      "reconfigure": {
+        "title": "Leessleutel vervangen",
+        "description": "Plak een nieuwe leessleutel van dezelfde agent. Controleren kan een halve minuut duren.",
+        "data": {
+          "api_key": "Leessleutel"
+        },
+        "data_description": {
+          "api_key": "Begint met fwl_. In Fusewatch: Live, Instellingen, Leessleutels voor Home Assistant."
+        }
+      },
+      "meter": {
+        "title": "Is dit je P1-meter?",
+        "description": "Met je eigen meter rekent Home Assistant uit wat je stroom per dag kost. Het voorstel komt uit je energiedashboard. Geen P1-meter? Laat alles leeg.",
+        "data": {
+          "usage_sensors": "Afname van het net",
+          "feed_in_sensors": "Teruglevering aan het net"
+        },
+        "data_description": {
+          "usage_sensors": "De tellerstand in kWh of Wh. Heb je dag- en nachttarief, kies dan beide tellers.",
+          "feed_in_sensors": "Laat leeg als je niets teruglevert."
+        }
+      },
+      "costs": {
+        "title": "Gas en vaste kosten",
+        "description": "Alles mag leeg blijven. Wat je niet invult, telt niet mee. Vul bedragen per dag in, in euro en met btw.",
+        "data": {
+          "grid_operator": "Netbeheer stroom",
+          "fixed_costs": "Vaste kosten stroom",
+          "tax_reduction": "Vermindering energiebelasting",
+          "gas_sensor": "Gasmeter",
+          "gas_price": "Gasprijs",
+          "gas_price_entity": "Of: entiteit met de gasprijs",
+          "grid_operator_gas": "Netbeheer gas"
+        },
+        "data_description": {
+          "tax_reduction": "Dit krijg je terug. Vul het bedrag in, bijvoorbeeld 1,70.",
+          "gas_price": "Vaste prijs per m³, met belasting.",
+          "gas_price_entity": "Voor een prijs die verandert. Kies deze of de vaste prijs, niet allebei."
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "Dit is geen leessleutel. Die begint met fwl_.",
+      "invalid_auth": "Fusewatch kent deze sleutel niet. Controleer of hij compleet is en niet is ingetrokken.",
+      "rate_limited": "Deze agent is net al gelezen. Wacht een minuut en probeer het opnieuw. Staat dezelfde agent nog in configuration.yaml? Haal hem daar eerst weg.",
+      "cannot_connect": "Fusewatch is nu niet bereikbaar. Je sleutel is niet opgeslagen; probeer het later opnieuw.",
+      "no_agent_id": "Fusewatch gaf niet door bij welke agent deze sleutel hoort. Probeer het later opnieuw.",
+      "usage_required": "Kies ook een sensor voor de afname, of laat alles leeg.",
+      "same_sensor": "Dezelfde sensor staat bij afname en bij teruglevering.",
+      "gas_price_required": "Vul een gasprijs in, of haal de gasmeter weg.",
+      "one_gas_price": "Kies een vaste gasprijs of een entiteit, niet allebei.",
+      "invalid_amount": "Dit is geen bedrag. Vul alleen cijfers in, bijvoorbeeld 1,70."
+    },
+    "abort": {
+      "already_configured": "Deze agent is al toegevoegd.",
+      "reauth_successful": "De nieuwe sleutel werkt.",
+      "wrong_agent": "Deze sleutel hoort bij een andere agent. Gebruik een sleutel van de agent die je eerder toevoegde.",
+      "reconfigure_successful": "De nieuwe sleutel werkt."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Wat wil je wijzigen?",
+        "menu_options": {
+          "meter": "P1-meter",
+          "costs": "Gas en vaste kosten",
+          "screen": "Live-scherm"
+        }
+      },
+      "meter": {
+        "title": "Is dit je P1-meter?",
+        "description": "Met je eigen meter rekent Home Assistant uit wat je stroom per dag kost. Het voorstel komt uit je energiedashboard. Geen P1-meter? Laat alles leeg.",
+        "data": {
+          "usage_sensors": "Afname van het net",
+          "feed_in_sensors": "Teruglevering aan het net"
+        },
+        "data_description": {
+          "usage_sensors": "De tellerstand in kWh of Wh. Heb je dag- en nachttarief, kies dan beide tellers.",
+          "feed_in_sensors": "Laat leeg als je niets teruglevert."
+        }
+      },
+      "costs": {
+        "title": "Gas en vaste kosten",
+        "description": "Alles mag leeg blijven. Wat je niet invult, telt niet mee. Vul bedragen per dag in, in euro en met btw.",
+        "data": {
+          "grid_operator": "Netbeheer stroom",
+          "fixed_costs": "Vaste kosten stroom",
+          "tax_reduction": "Vermindering energiebelasting",
+          "gas_sensor": "Gasmeter",
+          "gas_price": "Gasprijs",
+          "gas_price_entity": "Of: entiteit met de gasprijs",
+          "grid_operator_gas": "Netbeheer gas"
+        },
+        "data_description": {
+          "tax_reduction": "Dit krijg je terug. Vul het bedrag in, bijvoorbeeld 1,70.",
+          "gas_price": "Vaste prijs per m³, met belasting.",
+          "gas_price_entity": "Voor een prijs die verandert. Kies deze of de vaste prijs, niet allebei."
+        }
+      },
+      "screen": {
+        "title": "Live-scherm",
+        "data": {
+          "show_to_all_users": "Live-scherm ook tonen aan gebruikers die geen beheerder zijn"
+        },
+        "data_description": {
+          "show_to_all_users": "Het adres van dit scherm bevat de leessleutel. Wie het scherm ziet, kan de sleutel dus ook lezen."
+        }
+      }
+    },
+    "error": {
+      "usage_required": "Kies ook een sensor voor de afname, of laat alles leeg.",
+      "same_sensor": "Dezelfde sensor staat bij afname en bij teruglevering.",
+      "gas_price_required": "Vul een gasprijs in, of haal de gasmeter weg.",
+      "one_gas_price": "Kies een vaste gasprijs of een entiteit, niet allebei.",
+      "invalid_amount": "Dit is geen bedrag. Vul alleen cijfers in, bijvoorbeeld 1,70."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery_soc": {
+        "name": "Acculading"
+      },
+      "grid_power": {
+        "name": "Vermogen net"
+      },
+      "house_power": {
+        "name": "Vermogen huis"
+      },
+      "solar_power": {
+        "name": "Vermogen zon"
+      },
+      "battery_power": {
+        "name": "Vermogen accu"
+      },
+      "mode": {
+        "name": "Stand",
+        "state": {
+          "normal": "Normaal",
+          "hold": "Vasthouden",
+          "charge": "Laden",
+          "sell": "Verkopen",
+          "none": "Niet aangestuurd"
+        }
+      },
+      "updated": {
+        "name": "Bijgewerkt"
+      },
+      "best_moment_text": {
+        "name": "Tekst beste moment"
+      },
+      "best_moment_start": {
+        "name": "Begin beste moment"
+      },
+      "best_moment_end": {
+        "name": "Einde beste moment"
+      },
+      "minutes_until_best_moment": {
+        "name": "Minuten tot beste moment"
+      },
+      "car_charging_text": {
+        "name": "Tekst auto laden"
+      },
+      "car_charging_start": {
+        "name": "Begin auto laden"
+      },
+      "minutes_until_car_charging": {
+        "name": "Minuten tot auto laden"
+      },
+      "car_charging_energy": {
+        "name": "Energie auto laden"
+      },
+      "price_now": {
+        "name": "Prijs nu",
+        "state_attributes": {
+          "prices": {
+            "name": "Prijzen"
+          }
+        }
+      },
+      "electricity_cost_today": {
+        "name": "Stroomkosten vandaag",
+        "state_attributes": {
+          "usage": {
+            "name": "Verbruik"
+          },
+          "feed_in": {
+            "name": "Opbrengst teruglevering"
+          },
+          "grid_operator": {
+            "name": "Netbeheer"
+          },
+          "fixed_costs": {
+            "name": "Vaste kosten"
+          },
+          "tax_reduction": {
+            "name": "Vermindering energiebelasting"
+          },
+          "approximate": {
+            "name": "Bij benadering"
+          }
+        }
+      },
+      "electricity_cost_yesterday": {
+        "name": "Stroomkosten gisteren",
+        "state_attributes": {
+          "usage": {
+            "name": "Verbruik"
+          },
+          "feed_in": {
+            "name": "Opbrengst teruglevering"
+          },
+          "grid_operator": {
+            "name": "Netbeheer"
+          },
+          "fixed_costs": {
+            "name": "Vaste kosten"
+          },
+          "tax_reduction": {
+            "name": "Vermindering energiebelasting"
+          },
+          "approximate": {
+            "name": "Bij benadering"
+          }
+        }
+      },
+      "gas_cost_today": {
+        "name": "Gaskosten vandaag",
+        "state_attributes": {
+          "usage": {
+            "name": "Verbruik"
+          },
+          "grid_operator": {
+            "name": "Netbeheer"
+          },
+          "approximate": {
+            "name": "Bij benadering"
+          }
+        }
+      },
+      "gas_cost_yesterday": {
+        "name": "Gaskosten gisteren",
+        "state_attributes": {
+          "usage": {
+            "name": "Verbruik"
+          },
+          "grid_operator": {
+            "name": "Netbeheer"
+          },
+          "approximate": {
+            "name": "Bij benadering"
+          }
+        }
+      },
+      "total_cost_today": {
+        "name": "Totale kosten vandaag",
+        "state_attributes": {
+          "usage": {
+            "name": "Verbruik"
+          },
+          "feed_in": {
+            "name": "Opbrengst teruglevering"
+          },
+          "grid_operator": {
+            "name": "Netbeheer"
+          },
+          "fixed_costs": {
+            "name": "Vaste kosten"
+          },
+          "tax_reduction": {
+            "name": "Vermindering energiebelasting"
+          },
+          "approximate": {
+            "name": "Bij benadering"
+          }
+        }
+      },
+      "total_cost_yesterday": {
+        "name": "Totale kosten gisteren",
+        "state_attributes": {
+          "usage": {
+            "name": "Verbruik"
+          },
+          "feed_in": {
+            "name": "Opbrengst teruglevering"
+          },
+          "grid_operator": {
+            "name": "Netbeheer"
+          },
+          "fixed_costs": {
+            "name": "Vaste kosten"
+          },
+          "tax_reduction": {
+            "name": "Vermindering energiebelasting"
+          },
+          "approximate": {
+            "name": "Bij benadering"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "good_moment": {
+        "name": "Goed moment"
+      },
+      "good_moment_car_charging": {
+        "name": "Goed moment auto laden"
+      },
+      "agent_online": {
+        "name": "Agent online"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Fusewatch accepteert de leessleutel niet"
+    },
+    "rate_limited": {
+      "message": "Deze agent is te vaak gelezen; zo meteen opnieuw"
+    },
+    "cannot_connect": {
+      "message": "Fusewatch is niet bereikbaar ({error})"
+    }
+  }
+}

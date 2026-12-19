@@ -1,0 +1,348 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Fusewatch",
+        "description": "Paste the read key of your agent. It can only read, not control anything.",
+        "data": {
+          "api_key": "Read key"
+        },
+        "data_description": {
+          "api_key": "Starts with fwl_. In Fusewatch: Live, Settings, Read keys for Home Assistant."
+        }
+      },
+      "reauth_confirm": {
+        "title": "New read key needed",
+        "description": "Fusewatch no longer accepts the key. Create a new one for the same agent and paste it here.",
+        "data": {
+          "api_key": "Read key"
+        },
+        "data_description": {
+          "api_key": "Starts with fwl_. In Fusewatch: Live, Settings, Read keys for Home Assistant."
+        }
+      },
+      "reconfigure": {
+        "title": "Replace the read key",
+        "description": "Paste a new read key of the same agent. Checking it can take half a minute.",
+        "data": {
+          "api_key": "Read key"
+        },
+        "data_description": {
+          "api_key": "Starts with fwl_. In Fusewatch: Live, Settings, Read keys for Home Assistant."
+        }
+      },
+      "meter": {
+        "title": "Is this your P1 meter?",
+        "description": "With your own meter, Home Assistant works out what your electricity costs per day. The suggestion comes from your energy dashboard. No P1 meter? Leave everything empty.",
+        "data": {
+          "usage_sensors": "Use from the grid",
+          "feed_in_sensors": "Return to the grid"
+        },
+        "data_description": {
+          "usage_sensors": "The meter reading in kWh or Wh. If you have a day and a night tariff, choose both meters.",
+          "feed_in_sensors": "Leave empty if you return nothing."
+        }
+      },
+      "costs": {
+        "title": "Gas and fixed costs",
+        "description": "Everything may stay empty. What you leave out is not counted. Enter amounts per day, in euros including VAT.",
+        "data": {
+          "grid_operator": "Grid operator, electricity",
+          "fixed_costs": "Fixed costs, electricity",
+          "tax_reduction": "Energy tax reduction",
+          "gas_sensor": "Gas meter",
+          "gas_price": "Gas price",
+          "gas_price_entity": "Or: entity with the gas price",
+          "grid_operator_gas": "Grid operator, gas"
+        },
+        "data_description": {
+          "tax_reduction": "You get this back. Enter the amount, for example 1.70.",
+          "gas_price": "Fixed price per m³, including tax.",
+          "gas_price_entity": "For a price that changes. Choose this or the fixed price, not both."
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "This is not a read key. It starts with fwl_.",
+      "invalid_auth": "Fusewatch does not know this key. Check that it is complete and has not been revoked.",
+      "rate_limited": "This agent was read moments ago. Wait a minute and try again. Is the same agent still in configuration.yaml? Remove it there first.",
+      "cannot_connect": "Fusewatch cannot be reached right now. Your key has not been saved; try again later.",
+      "no_agent_id": "Fusewatch did not say which agent this key belongs to. Try again later.",
+      "usage_required": "Also choose a sensor for the use, or leave everything empty.",
+      "same_sensor": "The same sensor is used for use and return.",
+      "gas_price_required": "Enter a gas price, or remove the gas meter.",
+      "one_gas_price": "Choose a fixed gas price or an entity, not both.",
+      "invalid_amount": "This is not an amount. Enter digits only, for example 1.70."
+    },
+    "abort": {
+      "already_configured": "This agent has already been added.",
+      "reauth_successful": "The new key works.",
+      "wrong_agent": "This key belongs to a different agent. Use a key of the agent you added before.",
+      "reconfigure_successful": "The new key works."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "What do you want to change?",
+        "menu_options": {
+          "meter": "P1 meter",
+          "costs": "Gas and fixed costs",
+          "screen": "Live screen"
+        }
+      },
+      "meter": {
+        "title": "Is this your P1 meter?",
+        "description": "With your own meter, Home Assistant works out what your electricity costs per day. The suggestion comes from your energy dashboard. No P1 meter? Leave everything empty.",
+        "data": {
+          "usage_sensors": "Use from the grid",
+          "feed_in_sensors": "Return to the grid"
+        },
+        "data_description": {
+          "usage_sensors": "The meter reading in kWh or Wh. If you have a day and a night tariff, choose both meters.",
+          "feed_in_sensors": "Leave empty if you return nothing."
+        }
+      },
+      "costs": {
+        "title": "Gas and fixed costs",
+        "description": "Everything may stay empty. What you leave out is not counted. Enter amounts per day, in euros including VAT.",
+        "data": {
+          "grid_operator": "Grid operator, electricity",
+          "fixed_costs": "Fixed costs, electricity",
+          "tax_reduction": "Energy tax reduction",
+          "gas_sensor": "Gas meter",
+          "gas_price": "Gas price",
+          "gas_price_entity": "Or: entity with the gas price",
+          "grid_operator_gas": "Grid operator, gas"
+        },
+        "data_description": {
+          "tax_reduction": "You get this back. Enter the amount, for example 1.70.",
+          "gas_price": "Fixed price per m³, including tax.",
+          "gas_price_entity": "For a price that changes. Choose this or the fixed price, not both."
+        }
+      },
+      "screen": {
+        "title": "Live screen",
+        "data": {
+          "show_to_all_users": "Also show the Live screen to users who are not administrators"
+        },
+        "data_description": {
+          "show_to_all_users": "The address of this screen contains the read key. Anyone who sees the screen can also read the key."
+        }
+      }
+    },
+    "error": {
+      "usage_required": "Also choose a sensor for the use, or leave everything empty.",
+      "same_sensor": "The same sensor is used for use and return.",
+      "gas_price_required": "Enter a gas price, or remove the gas meter.",
+      "one_gas_price": "Choose a fixed gas price or an entity, not both.",
+      "invalid_amount": "This is not an amount. Enter digits only, for example 1.70."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery_soc": {
+        "name": "Battery SoC"
+      },
+      "grid_power": {
+        "name": "Grid power"
+      },
+      "house_power": {
+        "name": "House power"
+      },
+      "solar_power": {
+        "name": "Solar power"
+      },
+      "battery_power": {
+        "name": "Battery power"
+      },
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "normal": "Normal",
+          "hold": "Hold",
+          "charge": "Charge",
+          "sell": "Sell",
+          "none": "Not controlled"
+        }
+      },
+      "updated": {
+        "name": "Updated"
+      },
+      "best_moment_text": {
+        "name": "Best moment text"
+      },
+      "best_moment_start": {
+        "name": "Best moment start"
+      },
+      "best_moment_end": {
+        "name": "Best moment end"
+      },
+      "minutes_until_best_moment": {
+        "name": "Minutes until best moment"
+      },
+      "car_charging_text": {
+        "name": "Car charging text"
+      },
+      "car_charging_start": {
+        "name": "Car charging start"
+      },
+      "minutes_until_car_charging": {
+        "name": "Minutes until car charging"
+      },
+      "car_charging_energy": {
+        "name": "Car charging energy"
+      },
+      "price_now": {
+        "name": "Price now",
+        "state_attributes": {
+          "prices": {
+            "name": "Prices"
+          }
+        }
+      },
+      "electricity_cost_today": {
+        "name": "Electricity cost today",
+        "state_attributes": {
+          "usage": {
+            "name": "Use"
+          },
+          "feed_in": {
+            "name": "Return yield"
+          },
+          "grid_operator": {
+            "name": "Grid operator"
+          },
+          "fixed_costs": {
+            "name": "Fixed costs"
+          },
+          "tax_reduction": {
+            "name": "Energy tax reduction"
+          },
+          "approximate": {
+            "name": "Approximate"
+          }
+        }
+      },
+      "electricity_cost_yesterday": {
+        "name": "Electricity cost yesterday",
+        "state_attributes": {
+          "usage": {
+            "name": "Use"
+          },
+          "feed_in": {
+            "name": "Return yield"
+          },
+          "grid_operator": {
+            "name": "Grid operator"
+          },
+          "fixed_costs": {
+            "name": "Fixed costs"
+          },
+          "tax_reduction": {
+            "name": "Energy tax reduction"
+          },
+          "approximate": {
+            "name": "Approximate"
+          }
+        }
+      },
+      "gas_cost_today": {
+        "name": "Gas cost today",
+        "state_attributes": {
+          "usage": {
+            "name": "Use"
+          },
+          "grid_operator": {
+            "name": "Grid operator"
+          },
+          "approximate": {
+            "name": "Approximate"
+          }
+        }
+      },
+      "gas_cost_yesterday": {
+        "name": "Gas cost yesterday",
+        "state_attributes": {
+          "usage": {
+            "name": "Use"
+          },
+          "grid_operator": {
+            "name": "Grid operator"
+          },
+          "approximate": {
+            "name": "Approximate"
+          }
+        }
+      },
+      "total_cost_today": {
+        "name": "Total cost today",
+        "state_attributes": {
+          "usage": {
+            "name": "Use"
+          },
+          "feed_in": {
+            "name": "Return yield"
+          },
+          "grid_operator": {
+            "name": "Grid operator"
+          },
+          "fixed_costs": {
+            "name": "Fixed costs"
+          },
+          "tax_reduction": {
+            "name": "Energy tax reduction"
+          },
+          "approximate": {
+            "name": "Approximate"
+          }
+        }
+      },
+      "total_cost_yesterday": {
+        "name": "Total cost yesterday",
+        "state_attributes": {
+          "usage": {
+            "name": "Use"
+          },
+          "feed_in": {
+            "name": "Return yield"
+          },
+          "grid_operator": {
+            "name": "Grid operator"
+          },
+          "fixed_costs": {
+            "name": "Fixed costs"
+          },
+          "tax_reduction": {
+            "name": "Energy tax reduction"
+          },
+          "approximate": {
+            "name": "Approximate"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "good_moment": {
+        "name": "Good moment"
+      },
+      "good_moment_car_charging": {
+        "name": "Good moment car charging"
+      },
+      "agent_online": {
+        "name": "Agent online"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Fusewatch does not accept the read key"
+    },
+    "rate_limited": {
+      "message": "This agent was read too often; trying again shortly"
+    },
+    "cannot_connect": {
+      "message": "Fusewatch cannot be reached ({error})"
+    }
+  }
+}
