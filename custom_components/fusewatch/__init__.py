@@ -6,7 +6,11 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
-from .coordinator import FusewatchConfigEntry, FusewatchCoordinator
+from .coordinator import (
+    FusewatchConfigEntry,
+    FusewatchCoordinator,
+    async_forget_live,
+)
 from .cost_tracker import CostTracker, cost_store
 from .panel import async_hide_panel_without_agents, async_setup_panel, async_show_panel
 
@@ -41,4 +45,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: FusewatchConfigEntry) -
 async def async_remove_entry(hass: HomeAssistant, entry: FusewatchConfigEntry) -> None:
     """Forget the readings of a removed agent, and the panel after the last."""
     await cost_store(hass, entry.entry_id).async_remove()
+    async_forget_live(hass, entry.unique_id)
     async_hide_panel_without_agents(hass)

@@ -2,6 +2,7 @@
 
 import logging
 import time
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -11,6 +12,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .api import (
@@ -21,6 +23,7 @@ from .api import (
     async_read,
 )
 from .const import DOMAIN
+from .costs import day_of
 
 if TYPE_CHECKING:
     from .cost_tracker import CostTracker
@@ -32,6 +35,24 @@ _LOGGER = logging.getLogger(__name__)
 # instead of a request.
 _READINGS: HassKey[dict[str, tuple[float, dict[str, Any]]]] = HassKey(DOMAIN)
 
+# The portal calculates live once per five minutes. The margin keeps the fifth poll,
+# which may come a fraction early, from waiting another minute.
+LIVE_INTERVAL_SECONDS = 5 * 60 - 5
+LIVE_MAX_AGE_SECONDS = 15 * 60
+
+
+@dataclass
+class Live:
+    """The last answer about what the Live page shows; it survives a reload."""
+
+    asked: float | None = None
+    failed: bool = False
+    received_ts: int = 0
+    data: dict[str, Any] | None = None
+
+
+_LIVE: HassKey[dict[str, Live]] = HassKey(f"{DOMAIN}_live")
+
 type FusewatchConfigEntry = ConfigEntry[FusewatchCoordinator]
 
 
@@ -41,6 +62,19 @@ def async_remember_reading(
 ) -> None:
     """Keep a reading for as long as the portal would refuse a new request."""
     hass.data.setdefault(_READINGS, {})[agent_id] = (time.monotonic(), data)
+
+
+@callback
+def async_forget_live(hass: HomeAssistant, agent_id: str | None) -> None:
+    """Drop what is kept of a removed agent."""
+    hass.data.get(_LIVE, {}).pop(agent_id, None)
+
+
+def _last_measured(live: dict[str, Any]) -> float | None:
+    history = live.get("history")
+    last = history[-1] if isinstance(history, list) and history else None
+    ts = last.get("start_ts") if isinstance(last, dict) else None
+    return ts if isinstance(ts, int | float) else None
 
 
 def portal_language(hass: HomeAssistant) -> str:
@@ -63,17 +97,53 @@ class FusewatchCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             name=DOMAIN,
             update_interval=timedelta(seconds=60),
         )
+        self._live = hass.data.setdefault(_LIVE, {}).setdefault(entry.unique_id, Live())
+
+    @property
+    def has_live(self) -> bool:
+        """Return whether the last answer about live had contents."""
+        return self._live.data is not None
+
+    @property
+    def live_today(self) -> tuple[int, dict[str, Any]] | None:
+        """Return when live was received and its contents, unless of a past day."""
+        received_ts, live = self._live.received_ts, self._live.data
+        if live is None:
+            return None
+        today = day_of(dt_util.utcnow().timestamp())
+        # Just after midnight the portal may still answer with yesterday's contents.
+        measured = _last_measured(live)
+        if day_of(received_ts) != today or (
+            measured is not None and day_of(measured) != today
+        ):
+            return None
+        return received_ts, live
+
+    @property
+    def live_recent(self) -> dict[str, Any]:
+        """Return live for the values of this moment, empty when it is too old."""
+        age = dt_util.utcnow().timestamp() - self._live.received_ts
+        return (self._live.data or {}) if age <= LIVE_MAX_AGE_SECONDS else {}
 
     async def _async_update_data(self) -> dict[str, Any]:
         agent_id = self.config_entry.unique_id
         received, data = self.hass.data.get(_READINGS, {}).get(agent_id, (None, {}))
         if received is not None and time.monotonic() - received < READ_LIMIT_SECONDS:
             return data
+        asked = time.monotonic()
+        # After a failure one poll goes without live, so that the readings keep coming
+        # when the portal fails on live alone.
+        ask_live = not self._live.failed and (
+            self._live.asked is None
+            or asked - self._live.asked >= LIVE_INTERVAL_SECONDS
+        )
+        self._live.failed = False
         try:
             data = await async_read(
                 async_get_clientsession(self.hass),
                 self.config_entry.data[CONF_API_KEY],
                 portal_language(self.hass),
+                live=ask_live,
             )
         except FusewatchAuthError:
             raise ConfigEntryAuthFailed(
@@ -86,10 +156,17 @@ class FusewatchCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 retry_after=err.retry_after,
             ) from None
         except FusewatchConnectionError as err:
+            self._live.failed = ask_live
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key="cannot_connect",
                 translation_placeholders={"error": str(err)},
             ) from None
+        # Apart from the reading: too large for entities and not for diagnostics.
+        live = data.pop("live", None)
+        if ask_live:
+            self._live.asked = asked
+            self._live.received_ts = int(dt_util.utcnow().timestamp())
+            self._live.data = live if isinstance(live, dict) else None
         async_remember_reading(self.hass, agent_id, data)
         return data

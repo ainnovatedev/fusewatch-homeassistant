@@ -56,6 +56,23 @@ def payload() -> dict[str, Any]:
             }
             for i in range(12)
         ],
+        "quarters": [
+            {
+                "start_ts": NOON_TS + i * 900,
+                "mode": "charge" if i < 4 else "normal",
+                "target_soc": 80,
+                "price_eur_kwh": 0.2,
+            }
+            for i in range(8)
+        ],
+        "live": {
+            "headline": "The battery is charging.",
+            "battery_kwh": 21.1,
+            "battery_temp_c": 31.0,
+            "battery_gain_today_eur": 0.79,
+            "plan": [],
+            "history": [{"start_ts": NOON_TS - 300, "battery_soc": 63.5}],
+        },
     }
 
 

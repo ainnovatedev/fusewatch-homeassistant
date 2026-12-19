@@ -7,7 +7,7 @@ import aiohttp
 import pytest
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, section
 from homeassistant.setup import async_setup_component
 
 from .conftest import AGENT_ID, KEY, OTHER_KEY, URL
@@ -18,22 +18,41 @@ P1 = {
 }
 
 
+def _costs(period=None, **fields) -> dict:
+    """Return the costs the way the browser sends them, per section."""
+    gas = {k: v for k, v in fields.items() if "gas" in k}
+    electricity = {k: v for k, v in fields.items() if "gas" not in k}
+    answer = {"electricity": electricity, "gas": gas}
+    return answer | ({"period": period} if period else {})
+
+
 async def _finish(hass: HomeAssistant, result, meter=None, costs=None):
-    """Answer the questions after the key."""
-    for step, answer in (("meter", meter or {}), ("costs", costs or {})):
-        assert (result["type"], result["step_id"]) == (FlowResultType.FORM, step)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], answer
-        )
-    return result
+    """Answer the questions after the key; without costs the customer is done."""
+    flow = hass.config_entries.flow
+    assert (result["type"], result["step_id"]) == (FlowResultType.FORM, "meter")
+    result = await flow.async_configure(result["flow_id"], meter or {})
+    assert (result["type"], result["step_id"]) == (FlowResultType.MENU, "more")
+    assert result["menu_options"] == ["finish", "costs"]
+    result = await flow.async_configure(
+        result["flow_id"], {"next_step_id": "costs" if costs else "finish"}
+    )
+    if not costs:
+        return result
+    assert (result["type"], result["step_id"]) == (FlowResultType.FORM, "costs")
+    return await flow.async_configure(result["flow_id"], costs)
 
 
 def _suggested(result) -> dict:
-    return {
-        str(key): key.description["suggested_value"]
-        for key in result["data_schema"].schema
-        if key.description and "suggested_value" in key.description
-    }
+    """Return what is filled in, with the fields of sections among the others."""
+    filled = {}
+    schemas = [result["data_schema"]]
+    for schema in schemas:
+        for key, value in schema.schema.items():
+            if isinstance(value, section):
+                schemas.append(value.schema)
+            elif key.description and "suggested_value" in key.description:
+                filled[str(key)] = key.description["suggested_value"]
+    return filled
 
 
 async def _submit(hass: HomeAssistant, key: str):
@@ -67,7 +86,7 @@ async def test_adds_agent_with_one_request(
     assert aioclient_mock.call_count == 1
     _, url, _, headers = aioclient_mock.mock_calls[0]
     assert headers["Authorization"] == f"Bearer {KEY}"
-    assert dict(url.query) == {"lang": "en", "prices": "1"}
+    assert dict(url.query) == {"lang": "en", "prices": "1", "quarters": "1"}
 
 
 async def test_agent_without_name(hass: HomeAssistant, aioclient_mock, payload) -> None:
@@ -264,9 +283,12 @@ async def test_energy_dashboard_is_suggested(
     result = await _submit(hass, KEY)
     assert _suggested(result) == P1
     result = await hass.config_entries.flow.async_configure(result["flow_id"], P1)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "costs"}
+    )
     gas = {"gas_sensor": "sensor.gas", "gas_price": "1.4"}
     assert _suggested(result) == gas
-    costs = gas | {"tax_reduction": "-1.7", "fixed_costs": "0"}
+    costs = _costs("day", **gas, tax_reduction="-1.7", fixed_costs="0")
     result = await hass.config_entries.flow.async_configure(result["flow_id"], costs)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["options"] == P1 | {
@@ -316,9 +338,8 @@ async def test_cost_errors(
 ) -> None:
     aioclient_mock.get(URL, json=payload)
     result = await _submit(hass, KEY)
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], P1)
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], answer)
-    assert (result["step_id"], result["errors"]) == ("costs", {"base": error})
+    result = await _finish(hass, result, P1, _costs(**answer))
+    assert (result["step_id"], result["errors"]) == ("costs", {"gas": error})
 
 
 @pytest.mark.parametrize(
@@ -330,12 +351,7 @@ async def test_cost_errors(
             {"usage_sensors": ["sensor.new"]},
             {"usage_sensors": ["sensor.new"], "grid_operator": 1.25},
         ),
-        ("costs", {"fixed_costs": "0.2"}, P1 | {"fixed_costs": 0.2}),
-        (
-            "screen",
-            {"show_to_all_users": True},
-            P1 | {"grid_operator": 1.25, "show_to_all_users": True},
-        ),
+        ("costs", _costs("day", fixed_costs="0.2"), P1 | {"fixed_costs": 0.2}),
     ],
 )
 async def test_options_change_one_part(
@@ -348,7 +364,7 @@ async def test_options_change_one_part(
     await hass.async_block_till_done()
     flows = hass.config_entries.options
     result = await flows.async_init(entry.entry_id)
-    assert result["menu_options"] == ["meter", "costs", "screen"]
+    assert result["menu_options"] == ["meter", "costs"]
     result = await flows.async_configure(result["flow_id"], {"next_step_id": step})
     if step == "meter":
         assert _suggested(result) == P1
@@ -382,7 +398,12 @@ async def test_debug_logging_of_the_screens_does_not_show_the_key(
 
     flows = "/api/config/config_entries/flow"
     result = await (await client.post(flows, json={"handler": "fusewatch"})).json()
-    for answer in ({"api_key": "no key"}, {"api_key": KEY}, {}, {}):
+    for answer in (
+        {"api_key": "no key"},
+        {"api_key": KEY},
+        {},
+        {"next_step_id": "finish"},
+    ):
         response = await client.post(f"{flows}/{result['flow_id']}", json=answer)
         result = await response.json()
         assert KEY not in str(result)
@@ -418,7 +439,8 @@ async def test_tax_reduction_is_always_a_deduction(
 ) -> None:
     """Plus or minus typed, it is stored as negative and shown again without minus."""
     aioclient_mock.get(URL, json=payload)
-    result = await _finish(hass, await _submit(hass, KEY), P1, {"tax_reduction": typed})
+    answer = _costs("day", tax_reduction=typed)
+    result = await _finish(hass, await _submit(hass, KEY), P1, answer)
     assert str(float(result["options"]["tax_reduction"])) == stored
     assert str(result["options"]["tax_reduction"]) != "-0.0"
 
@@ -429,7 +451,7 @@ async def test_tax_reduction_is_always_a_deduction(
     flows = hass.config_entries.options
     result = await flows.async_init(entry.entry_id)
     result = await flows.async_configure(result["flow_id"], {"next_step_id": "costs"})
-    result = await flows.async_configure(result["flow_id"], {"tax_reduction": typed})
+    result = await flows.async_configure(result["flow_id"], answer)
     assert str(float(entry.options["tax_reduction"])) == stored
     assert str(entry.options["tax_reduction"]) != "-0.0"
 
@@ -450,7 +472,7 @@ async def test_amounts_with_a_comma(
     """A number field in an English browser would turn 1,70 into 170."""
     hass.config.language = "nl"
     aioclient_mock.get(URL, json=payload)
-    typed = {"tax_reduction": "1,70", "gas_price": " 1,35 ", "fixed_costs": ""}
+    typed = _costs("day", tax_reduction="1,70", gas_price=" 1,35 ", fixed_costs="")
     stored = {"tax_reduction": -1.7, "gas_price": 1.35}
     result = await _finish(hass, await _submit(hass, KEY), {}, typed)
     assert result["options"] == stored
@@ -463,7 +485,11 @@ async def test_amounts_with_a_comma(
     await hass.async_block_till_done()
     assert entry.options == stored
     result = await _open_costs(hass, entry)
-    assert _suggested(result) == {"tax_reduction": "1,7", "gas_price": "1,35"}
+    assert _suggested(result) == {
+        "period": "day",
+        "tax_reduction": "1,7",
+        "gas_price": "1,35",
+    }
 
 
 @pytest.mark.parametrize("typed", ["1,70 euro", "1.234,50", "nan", "1,"])
@@ -471,10 +497,12 @@ async def test_text_that_is_no_amount_is_refused(
     hass: HomeAssistant, aioclient_mock, payload, entry, typed
 ) -> None:
     aioclient_mock.get(URL, json=payload)
-    answer = {"tax_reduction": typed, "grid_operator": "1,25"}
+    filled = {"tax_reduction": typed, "grid_operator": "1,25"}
+    answer = _costs("day", **filled)
     result = await _finish(hass, await _submit(hass, KEY), {}, answer)
-    assert result["errors"] == {"tax_reduction": "invalid_amount"}
-    assert _suggested(result) == answer
+    assert result["errors"] == {"electricity": "invalid_amount"}
+    assert result["description_placeholders"]["typed"] == typed
+    assert _suggested(result) == filled | {"period": "day"}
 
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
@@ -483,6 +511,100 @@ async def test_text_that_is_no_amount_is_refused(
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], answer
     )
-    assert result["errors"] == {"tax_reduction": "invalid_amount"}
-    assert _suggested(result) == answer
+    assert result["errors"] == {"electricity": "invalid_amount"}
+    assert result["description_placeholders"]["typed"] == typed
+    assert _suggested(result) == filled | {"period": "day"}
     assert "tax_reduction" not in entry.options
+
+
+async def test_no_costs_without_asking_for_them(
+    hass: HomeAssistant, aioclient_mock, payload
+) -> None:
+    aioclient_mock.get(URL, json=payload)
+    result = await _finish(hass, await _submit(hass, KEY), P1)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"] == P1
+
+
+@pytest.mark.parametrize(
+    ("period", "typed", "per_day"),
+    [("day", "1,25", 1.25), ("month", "8", 8 * 12 / 365), ("year", "480", 480 / 365)],
+)
+async def test_fixed_amounts_are_stored_per_day(
+    hass: HomeAssistant, aioclient_mock, payload, period, typed, per_day
+) -> None:
+    aioclient_mock.get(URL, json=payload)
+    fixed = ("grid_operator", "fixed_costs", "tax_reduction", "grid_operator_gas")
+    answer = _costs(period, **dict.fromkeys(fixed, typed), gas_price="1,40")
+    result = await _finish(hass, await _submit(hass, KEY), {}, answer)
+    expected = dict.fromkeys(fixed, per_day) | {"tax_reduction": -per_day}
+    assert result["options"] == pytest.approx(expected | {"gas_price": 1.4})
+
+
+async def test_fixed_amount_needs_a_period(
+    hass: HomeAssistant, aioclient_mock, payload
+) -> None:
+    aioclient_mock.get(URL, json=payload)
+    result = await _finish(
+        hass, await _submit(hass, KEY), {}, _costs(grid_operator="480")
+    )
+    assert result["errors"] == {"period": "period_required"}
+    # The gas price is per m³, so it needs none.
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _costs(gas_price="1,40")
+    )
+    assert result["options"] == {"gas_price": 1.4}
+
+
+@pytest.mark.parametrize(
+    ("period", "stored"), [("day", 1.234), ("month", None), ("year", None)]
+)
+async def test_thousands_separator_is_no_decimal_mark(
+    hass: HomeAssistant, aioclient_mock, payload, period, stored
+) -> None:
+    """1.234 euro per year must not become 1 euro and 23 cents."""
+    aioclient_mock.get(URL, json=payload)
+    result = await _finish(
+        hass, await _submit(hass, KEY), {}, _costs(period, grid_operator="1.234")
+    )
+    if stored:
+        assert result["options"] == {"grid_operator": stored}
+    else:
+        assert result["errors"] == {"electricity": "invalid_amount"}
+
+
+@pytest.mark.parametrize("language", ["nl", "en"])
+async def test_amounts_left_alone_keep_their_value(
+    hass: HomeAssistant, aioclient_mock, payload, entry, language
+) -> None:
+    """Neither rounding on the screen nor another period changes them."""
+    hass.config.language = language
+    aioclient_mock.get(URL, json=payload)
+    stored = P1 | {
+        "grid_operator": 480 / 365,
+        "tax_reduction": -628.96 / 365,
+        "grid_operator_gas": 1.25,
+        "gas_sensor": "sensor.gas",
+        "gas_price": 1.41237,
+    }
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, options=stored)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+
+    result = await _open_costs(hass, entry)
+    shown = _suggested(result)
+    assert shown.pop("period") == "day"
+    mark = "," if language == "nl" else "."
+    assert shown["grid_operator"] == f"1{mark}3151"
+    flows = hass.config_entries.options
+    await flows.async_configure(result["flow_id"], _costs("day", **shown))
+    await hass.async_block_till_done()
+    assert entry.options == stored
+
+    result = await _open_costs(hass, entry)
+    answer = _costs("year", **shown | {"fixed_costs": "96"})
+    await flows.async_configure(result["flow_id"], answer)
+    await hass.async_block_till_done()
+    assert entry.options == stored | {"fixed_costs": pytest.approx(96 / 365)}

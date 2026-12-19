@@ -6,8 +6,8 @@ switch something on. The integration only reads. It cannot control anything.
 1. In Fusewatch, open **Live > Settings > Read keys for Home Assistant** and create a key.
 2. Install and restart, then go to **Settings > Devices & services > Add integration > Fusewatch** and paste the key.
 
-**Fusewatch** then appears in the sidebar, with the tabs Home and Live. Live shows your Fusewatch screen. Only
-administrators see it, because its address contains the read key.
+**Fusewatch** then appears in the sidebar: one page with the power now, what the battery will do, the electricity price
+and the costs per day. Every user of your Home Assistant sees it.
 
 Use `binary_sensor.fusewatch_good_moment` as a trigger to start the dishwasher when electricity is cheap.
 
@@ -22,10 +22,12 @@ triggers:
 `from: "off"` stops the automation from running twice. After a failed reading the sensor goes unavailable and back to
 on, which would count as a new good moment.
 
-`sensor.fusewatch_price_now` has the prices of today and tomorrow in its `prices` attribute.
+`sensor.fusewatch_price_now` has the prices of today and tomorrow in its `prices` attribute, and
+`sensor.fusewatch_mode` has the plan per quarter of an hour in `quarters`.
 
 If Home Assistant reads your P1 meter, the integration also shows what electricity and gas cost today and yesterday.
-You can change the meter later under **Configure**. A day is marked `approximate` when readings or prices are
+You can change the meter, gas and fixed costs later under **Configure**; see
+[every question explained](docs/setup.en.md). A day is marked `approximate` when readings or prices are
 missing.
 
 Do you have an old `rest:` block for the same agent? Remove it and restart first. Then delete the old Fusewatch
@@ -45,8 +47,8 @@ iets aan te zetten. De integratie leest alleen. Ze kan niets aansturen.
 2. Installeer en herstart. Ga dan naar **Instellingen > Apparaten en diensten > Integratie toevoegen > Fusewatch** en
    plak de sleutel.
 
-Daarna staat **Fusewatch** in de zijbalk, met de tabs Thuis en Live. Live toont je Fusewatch-scherm. Alleen beheerders
-zien het, want in het adres staat de leessleutel.
+Daarna staat **Fusewatch** in de zijbalk: één pagina met de stroom nu, wat de accu gaat doen, de stroomprijs en de
+kosten per dag. Elke gebruiker van je Home Assistant ziet haar.
 
 Gebruik `binary_sensor.fusewatch_good_moment` als trigger om de vaatwasser te starten als stroom goedkoop is. Het
 voorbeeld hierboven werkt ook hier.
@@ -54,10 +56,11 @@ voorbeeld hierboven werkt ook hier.
 `from: "off"` voorkomt dat de automatisering twee keer afgaat. Na een mislukte lezing wordt de sensor `unavailable` en
 daarna weer `on`, en dat telt anders als een nieuw goed moment.
 
-`sensor.fusewatch_price_now` heeft de prijzen van vandaag en morgen in het attribuut `prices`.
+`sensor.fusewatch_price_now` heeft de prijzen van vandaag en morgen in het attribuut `prices`, en
+`sensor.fusewatch_mode` het plan per kwartier in `quarters`.
 
-Leest Home Assistant je P1-meter uit, dan zie je ook wat stroom en gas vandaag en gisteren kosten. De meter wijzig je later
-onder **Configureren**. Ontbreken er metingen of prijzen, dan staat de dag op `approximate` (bij benadering).
+Leest Home Assistant je P1-meter uit, dan zie je ook wat stroom en gas vandaag en gisteren kosten. De meter, gas en vaste kosten
+wijzig je later onder **Configureer**; zie [uitleg bij elke vraag](docs/instellen.nl.md). Ontbreken er metingen of prijzen, dan staat de dag op `approximate` (bij benadering).
 
 Heb je al een oud `rest:`-blok voor dezelfde agent? Haal dat eerst weg en herstart. Verwijder daarna de oude
 Fusewatch-entiteiten, anders krijgen de nieuwe een naam die eindigt op `_2`.

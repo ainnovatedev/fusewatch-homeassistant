@@ -16,11 +16,14 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
-    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -42,7 +45,6 @@ from .const import (
     CONF_GAS_SENSOR,
     CONF_GRID_OPERATOR,
     CONF_GRID_OPERATOR_GAS,
-    CONF_SHOW_TO_ALL_USERS,
     CONF_TAX_REDUCTION,
     CONF_USAGE_SENSORS,
     DOMAIN,
@@ -68,15 +70,23 @@ ENERGY_SENSORS = EntitySelector(
     )
 )
 # Text, because a number field in an English browser silently turns 1,70 into 170.
-EURO_PER_DAY = TextSelector(TextSelectorConfig(suffix="€"))
+EURO = TextSelector(TextSelectorConfig(suffix="€"))
 AMOUNT = re.compile(r"-?\d+(?:[.,]\d+)?")
-AMOUNTS = (
+# In an amount per month or year, 1.234 is more likely a thousand than a fraction.
+THOUSANDS = re.compile(r"-?[1-9]\d{0,2}[.,]\d{3}")
+# The portal and the cost sensors count in days, invoices often do not.
+CONF_PERIOD = "period"
+PERIODS_PER_YEAR = {"day": 365, "month": 12, "year": 1}
+FIXED_AMOUNTS = (
     CONF_GRID_OPERATOR,
     CONF_FIXED_COSTS,
     CONF_TAX_REDUCTION,
-    CONF_GAS_PRICE,
     CONF_GRID_OPERATOR_GAS,
 )
+AMOUNTS = (*FIXED_AMOUNTS, CONF_GAS_PRICE)
+DOCS = {
+    "docs": "https://github.com/ainnovatedev/fusewatch-homeassistant/blob/main/docs"
+}
 
 METER_SCHEMA = vol.Schema(
     {
@@ -84,57 +94,118 @@ METER_SCHEMA = vol.Schema(
         vol.Optional(CONF_FEED_IN_SENSORS): ENERGY_SENSORS,
     }
 )
-COSTS_SCHEMA = vol.Schema(
-    {
-        vol.Optional(CONF_GRID_OPERATOR): EURO_PER_DAY,
-        vol.Optional(CONF_FIXED_COSTS): EURO_PER_DAY,
-        vol.Optional(CONF_TAX_REDUCTION): EURO_PER_DAY,
-        vol.Optional(CONF_GAS_SENSOR): EntitySelector(
-            EntitySelectorConfig(filter={"domain": "sensor", "device_class": "gas"})
-        ),
-        vol.Optional(CONF_GAS_PRICE): TextSelector(TextSelectorConfig(suffix="€/m³")),
-        vol.Optional(CONF_GAS_PRICE_ENTITY): EntitySelector(
-            EntitySelectorConfig(domain=["sensor", "input_number", "number"])
-        ),
-        vol.Optional(CONF_GRID_OPERATOR_GAS): EURO_PER_DAY,
-    }
-)
-SCREEN_SCHEMA = vol.Schema(
-    {vol.Required(CONF_SHOW_TO_ALL_USERS, default=False): BooleanSelector()}
-)
+SECTION_ELECTRICITY = "electricity"
+SECTION_GAS = "gas"
+COSTS_SECTIONS = {
+    SECTION_ELECTRICITY: vol.Schema(
+        {
+            vol.Optional(CONF_GRID_OPERATOR): EURO,
+            vol.Optional(CONF_FIXED_COSTS): EURO,
+            vol.Optional(CONF_TAX_REDUCTION): EURO,
+        }
+    ),
+    SECTION_GAS: vol.Schema(
+        {
+            vol.Optional(CONF_GAS_SENSOR): EntitySelector(
+                EntitySelectorConfig(filter={"domain": "sensor", "device_class": "gas"})
+            ),
+            vol.Optional(CONF_GAS_PRICE): TextSelector(
+                TextSelectorConfig(suffix="€/m³")
+            ),
+            vol.Optional(CONF_GAS_PRICE_ENTITY): EntitySelector(
+                EntitySelectorConfig(domain=["sensor", "input_number", "number"])
+            ),
+            vol.Optional(CONF_GRID_OPERATOR_GAS): EURO,
+        }
+    ),
+}
+COSTS_FIELDS = {
+    str(field) for schema in COSTS_SECTIONS.values() for field in schema.schema
+}
 
 
-def _read_amounts(answer: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
-    """Return the answer with typed amounts as numbers, and which are no amount."""
-    read = dict(answer)
-    errors: dict[str, str] = {}
-    for field in AMOUNTS:
-        if field not in read:
-            continue
-        typed = read[field].strip()
-        if not typed:
-            del read[field]
-        elif AMOUNT.fullmatch(typed):
-            read[field] = float(typed.replace(",", "."))
-        else:
-            errors[field] = "invalid_amount"
-    return read, errors
+def costs_schema(answer: Mapping[str, Any]) -> vol.Schema:
+    """Return the costs form, with the gas section closed when it is empty."""
+    return vol.Schema(
+        {
+            vol.Optional(CONF_PERIOD): SelectSelector(
+                SelectSelectorConfig(
+                    options=list(PERIODS_PER_YEAR),
+                    translation_key=CONF_PERIOD,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Required(SECTION_ELECTRICITY): section(
+                COSTS_SECTIONS[SECTION_ELECTRICITY]
+            ),
+            vol.Required(SECTION_GAS): section(
+                COSTS_SECTIONS[SECTION_GAS], {"collapsed": not answer.get(SECTION_GAS)}
+            ),
+        }
+    )
 
 
-def _show_amounts(hass: HomeAssistant, values: Mapping[str, Any]) -> dict[str, Any]:
-    """Return the values with amounts as text, in Dutch with a comma."""
+def _show_costs(hass: HomeAssistant, options: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the options as answers: amounts as text, in Dutch with a comma."""
     mark = "," if portal_language(hass) == "nl" else "."
-    return {
-        key: str(value).replace(".", mark) if key in AMOUNTS else value
-        for key, value in values.items()
+
+    def show(field: str) -> Any:
+        value = options[field]
+        if field == CONF_TAX_REDUCTION:
+            # Stored as a negative amount, but asked for without the minus.
+            value = abs(value)
+        if field in FIXED_AMOUNTS:
+            value = round(value, 4)
+        return str(value).replace(".", mark) if field in AMOUNTS else value
+
+    shown: dict[str, Any] = {
+        name: {str(field): show(field) for field in schema.schema if field in options}
+        for name, schema in COSTS_SECTIONS.items()
     }
+    if any(field in options for field in FIXED_AMOUNTS):
+        shown[CONF_PERIOD] = "day"
+    return shown
 
 
-def _as_deduction(answer: dict[str, Any]) -> dict[str, Any]:
-    """Store the tax reduction as the negative amount, whichever sign was typed."""
-    if CONF_TAX_REDUCTION in answer:
-        answer = answer | {CONF_TAX_REDUCTION: -abs(answer[CONF_TAX_REDUCTION]) or 0.0}
-    return answer
+def _read_costs(
+    hass: HomeAssistant, answer: dict[str, Any], stored: Mapping[str, Any]
+) -> tuple[dict[str, Any], dict[str, str], str]:
+    """Return the answer as options per day, the errors, and text that is no amount.
+
+    An amount that was left as it was shown keeps its stored value.
+    """
+    period = answer.get(CONF_PERIOD)
+    shown = _show_costs(hass, stored)
+    read: dict[str, Any] = {}
+    errors: dict[str, str] = {}
+    wrong: list[str] = []
+    for name in COSTS_SECTIONS:
+        for field, value in answer[name].items():
+            if field not in AMOUNTS:
+                read[field] = value
+                continue
+            typed = value.strip()
+            if not typed:
+                continue
+            fixed = field in FIXED_AMOUNTS
+            if typed == shown[name].get(field):
+                read[field] = stored[field]
+            elif not AMOUNT.fullmatch(typed) or (
+                fixed and period in ("month", "year") and THOUSANDS.fullmatch(typed)
+            ):
+                errors[name] = "invalid_amount"
+                wrong.append(typed)
+            elif fixed and not period:
+                errors[CONF_PERIOD] = "period_required"
+            else:
+                amount = float(typed.replace(",", "."))
+                if fixed and period != "day":
+                    amount = amount * PERIODS_PER_YEAR[period] / 365
+                read[field] = amount
+    if CONF_TAX_REDUCTION in read:
+        # A deduction, whichever sign was typed.
+        read[CONF_TAX_REDUCTION] = -abs(read[CONF_TAX_REDUCTION]) or 0.0
+    return read, errors or _gas_errors(read), ", ".join(wrong)
 
 
 def _meter_errors(answer: dict[str, Any]) -> dict[str, str]:
@@ -147,13 +218,13 @@ def _meter_errors(answer: dict[str, Any]) -> dict[str, str]:
     return {}
 
 
-def _costs_errors(answer: dict[str, Any]) -> dict[str, str]:
-    if CONF_GAS_PRICE in answer and CONF_GAS_PRICE_ENTITY in answer:
-        return {"base": "one_gas_price"}
-    if CONF_GAS_SENSOR in answer and not (
-        CONF_GAS_PRICE in answer or CONF_GAS_PRICE_ENTITY in answer
+def _gas_errors(costs: dict[str, Any]) -> dict[str, str]:
+    if CONF_GAS_PRICE in costs and CONF_GAS_PRICE_ENTITY in costs:
+        return {SECTION_GAS: "one_gas_price"}
+    if CONF_GAS_SENSOR in costs and not (
+        CONF_GAS_PRICE in costs or CONF_GAS_PRICE_ENTITY in costs
     ):
-        return {"base": "gas_price_required"}
+        return {SECTION_GAS: "gas_price_required"}
     return {}
 
 
@@ -173,7 +244,7 @@ class FusewatchConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(
         config_entry: FusewatchConfigEntry,
     ) -> FusewatchOptionsFlow:
-        """Return the flow that changes the meters, costs and screen."""
+        """Return the flow that changes the meters and costs."""
         return FusewatchOptionsFlow()
 
     async def async_step_user(
@@ -209,12 +280,27 @@ class FusewatchConfigFlow(ConfigFlow, domain=DOMAIN):
             errors = _meter_errors(user_input)
             if not errors:
                 self._options |= {k: v for k, v in user_input.items() if v}
-                return await self.async_step_costs()
+                return await self.async_step_more()
         suggested = user_input or await async_suggest_meters(self.hass)
         return self.async_show_form(
             step_id="meter",
             data_schema=self.add_suggested_values_to_schema(METER_SCHEMA, suggested),
             errors=errors,
+            description_placeholders=DOCS,
+        )
+
+    async def async_step_more(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask whether to add the costs now; most customers are done here."""
+        return self.async_show_menu(step_id="more", menu_options=["finish", "costs"])
+
+    async def async_step_finish(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add the agent with the answers so far."""
+        return self.async_create_entry(
+            title=self._title, data={CONF_API_KEY: self._key}, options=self._options
         )
 
     async def async_step_costs(
@@ -222,22 +308,20 @@ class FusewatchConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Ask for the gas meter and the fixed amounts."""
         errors: dict[str, str] = {}
+        typed = ""
         if user_input is not None:
-            answer, errors = _read_amounts(user_input)
-            errors = errors or _costs_errors(answer)
+            costs, errors, typed = _read_costs(self.hass, user_input, {})
             if not errors:
-                return self.async_create_entry(
-                    title=self._title,
-                    data={CONF_API_KEY: self._key},
-                    options=self._options | _as_deduction(answer),
-                )
-        suggested = user_input or _show_amounts(
+                self._options |= costs
+                return await self.async_step_finish()
+        shown = user_input or _show_costs(
             self.hass, await async_suggest_meters(self.hass)
         )
         return self.async_show_form(
             step_id="costs",
-            data_schema=self.add_suggested_values_to_schema(COSTS_SCHEMA, suggested),
+            data_schema=self.add_suggested_values_to_schema(costs_schema(shown), shown),
             errors=errors,
+            description_placeholders=DOCS | {"typed": typed},
         )
 
     async def _async_read(self, key: str) -> dict[str, Any]:
@@ -276,7 +360,10 @@ class FusewatchConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 errors["base"] = "invalid_key"
         return self.async_show_form(
-            step_id=step_id, data_schema=KEY_SCHEMA, errors=errors
+            step_id=step_id,
+            data_schema=KEY_SCHEMA,
+            errors=errors,
+            description_placeholders=DOCS,
         )
 
     async def _async_finish(
@@ -307,9 +394,7 @@ class FusewatchOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask what to change."""
-        return self.async_show_menu(
-            step_id="init", menu_options=["meter", "costs", "screen"]
-        )
+        return self.async_show_menu(step_id="init", menu_options=["meter", "costs"])
 
     async def async_step_meter(
         self, user_input: dict[str, Any] | None = None
@@ -324,20 +409,20 @@ class FusewatchOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Change the gas meter and the fixed amounts."""
-        current = dict(self.config_entry.options)
-        if CONF_TAX_REDUCTION in current:
-            # Stored as a negative amount, but asked for without the minus.
-            current[CONF_TAX_REDUCTION] = abs(current[CONF_TAX_REDUCTION])
-        return self._async_step(
-            "costs", COSTS_SCHEMA, _show_amounts(self.hass, current), user_input
-        )
-
-    async def async_step_screen(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Change who sees the Live screen."""
-        return self._async_step(
-            "screen", SCREEN_SCHEMA, self.config_entry.options, user_input
+        stored = self.config_entry.options
+        errors: dict[str, str] = {}
+        typed = ""
+        if user_input is not None:
+            costs, errors, typed = _read_costs(self.hass, user_input, stored)
+            if not errors:
+                others = {k: v for k, v in stored.items() if k not in COSTS_FIELDS}
+                return self.async_create_entry(data=others | costs)
+        shown = user_input or _show_costs(self.hass, stored)
+        return self.async_show_form(
+            step_id="costs",
+            data_schema=self.add_suggested_values_to_schema(costs_schema(shown), shown),
+            errors=errors,
+            description_placeholders=DOCS | {"typed": typed},
         )
 
     @callback
@@ -350,19 +435,19 @@ class FusewatchOptionsFlow(OptionsFlowWithReload):
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            read, errors = _read_amounts(user_input)
-            errors = errors or _meter_errors(read) | _costs_errors(read)
+            errors = _meter_errors(user_input)
             if not errors:
                 others = {
                     key: value
                     for key, value in self.config_entry.options.items()
                     if key not in schema.schema
                 }
-                answer = _as_deduction({k: v for k, v in read.items() if v != []})
+                answer = {k: v for k, v in user_input.items() if v != []}
                 return self.async_create_entry(data=others | answer)
             current = user_input
         return self.async_show_form(
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(schema, current),
             errors=errors,
+            description_placeholders=DOCS,
         )

@@ -18,6 +18,7 @@ from homeassistant.const import (
     Platform,
     UnitOfEnergy,
     UnitOfPower,
+    UnitOfTemperature,
     UnitOfTime,
 )
 from homeassistant.core import HomeAssistant, callback
@@ -117,13 +118,6 @@ SENSORS = (
     _power("solar_power", "solar_w"),
     _power("battery_power", "battery_w"),
     FusewatchSensorDescription(
-        key="mode",
-        translation_key="mode",
-        device_class=SensorDeviceClass.ENUM,
-        options=MODES,
-        value_fn=_mode,
-    ),
-    FusewatchSensorDescription(
         key="updated",
         translation_key="updated",
         device_class=SensorDeviceClass.TIMESTAMP,
@@ -145,6 +139,31 @@ SENSORS = (
     ),
 )
 
+LIVE_SENSORS = (
+    FusewatchSensorDescription(
+        key="battery_temperature",
+        translation_key="battery_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        value_fn=lambda live: _number(live.get("battery_temp_c")),
+    ),
+    FusewatchSensorDescription(
+        key="battery_energy",
+        translation_key="battery_energy",
+        device_class=SensorDeviceClass.ENERGY_STORAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        value_fn=lambda live: _number(live.get("battery_kwh")),
+    ),
+)
+MODE = FusewatchSensorDescription(
+    key="mode",
+    translation_key="mode",
+    device_class=SensorDeviceClass.ENUM,
+    options=MODES,
+    value_fn=_mode,
+)
 PRICE_NOW = SensorEntityDescription(
     key="price_now",
     translation_key="price_now",
@@ -195,6 +214,8 @@ async def async_setup_entry(
     async_add_entities(
         [
             *(FusewatchSensor(coordinator, description) for description in SENSORS),
+            *(FusewatchLiveSensor(coordinator, item) for item in LIVE_SENSORS),
+            FusewatchModeSensor(coordinator, MODE),
             FusewatchPriceSensor(coordinator, PRICE_NOW),
             *(FusewatchCostSensor(coordinator, description) for description in costs),
         ]
@@ -211,6 +232,38 @@ class FusewatchSensor(FusewatchEntity, SensorEntity):
     def native_value(self) -> str | float | datetime | None:
         """Return the value, or None when the portal does not know it."""
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class FusewatchLiveSensor(FusewatchSensor):
+    """A value that the portal only gives together with live."""
+
+    @property
+    def native_value(self) -> str | float | datetime | None:
+        """Return the value, or None when it is missing or too old."""
+        return self.entity_description.value_fn(self.coordinator.live_recent)
+
+    @property
+    def available(self) -> bool:
+        """Return whether there is a recent value."""
+        return super().available and self.native_value is not None
+
+
+class FusewatchModeSensor(FusewatchSensor):
+    """What the battery does now and, per quarter, what it will do."""
+
+    _unrecorded_attributes = frozenset({"quarters"})
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the plan from this quarter until the end of tomorrow."""
+        quarters = self.coordinator.data.get("quarters")
+        return {
+            "quarters": [
+                {"start_ts": quarter.get("start_ts"), "mode": quarter.get("mode")}
+                for quarter in (quarters if isinstance(quarters, list) else [])
+                if isinstance(quarter, dict)
+            ]
+        }
 
 
 class FusewatchPriceSensor(FusewatchEntity, SensorEntity):

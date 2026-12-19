@@ -3,12 +3,12 @@
     "step": {
       "user": {
         "title": "Connect Fusewatch",
-        "description": "Paste the read key of your agent. It can only read, not control anything.",
+        "description": "With a read key, Home Assistant fetches the data of your agent. It can only read, not control anything.\n\n[Every question explained]({docs}/setup.en.md)",
         "data": {
           "api_key": "Read key"
         },
         "data_description": {
-          "api_key": "Starts with fwl_. In Fusewatch: Live, Settings, Read keys for Home Assistant."
+          "api_key": "Paste the whole key here; it starts with fwl_. You create it in Fusewatch under Live, Settings, Read keys for Home Assistant."
         }
       },
       "reauth_confirm": {
@@ -18,7 +18,7 @@
           "api_key": "Read key"
         },
         "data_description": {
-          "api_key": "Starts with fwl_. In Fusewatch: Live, Settings, Read keys for Home Assistant."
+          "api_key": "Paste the whole key here; it starts with fwl_. You create it in Fusewatch under Live, Settings, Read keys for Home Assistant."
         }
       },
       "reconfigure": {
@@ -28,37 +28,73 @@
           "api_key": "Read key"
         },
         "data_description": {
-          "api_key": "Starts with fwl_. In Fusewatch: Live, Settings, Read keys for Home Assistant."
+          "api_key": "Paste the whole key here; it starts with fwl_. You create it in Fusewatch under Live, Settings, Read keys for Home Assistant."
         }
       },
       "meter": {
         "title": "Is this your P1 meter?",
-        "description": "With your own meter, Home Assistant works out what your electricity costs per day. The suggestion comes from your energy dashboard. No P1 meter? Leave everything empty.",
+        "description": "The P1 meter is your smart meter. Choose it here to see what your electricity costs per day. Already filled in? That comes from your energy dashboard and is usually right.\n\n[Every question explained]({docs}/setup.en.md)",
         "data": {
           "usage_sensors": "Use from the grid",
           "feed_in_sensors": "Return to the grid"
         },
         "data_description": {
-          "usage_sensors": "The meter reading in kWh or Wh. If you have a day and a night tariff, choose both meters.",
-          "feed_in_sensors": "Leave empty if you return nothing."
+          "usage_sensors": "The meter in kWh for electricity you take from the grid; if you have one for day and one for night, choose both. You may leave this empty, but then you see no electricity costs.",
+          "feed_in_sensors": "The meter in kWh for electricity you return, for example from solar panels. Leave empty if you return nothing; otherwise the yield is not counted."
+        }
+      },
+      "more": {
+        "title": "Add anything else?",
+        "description": "You can stop here. You can always add gas and fixed costs later: open Fusewatch under Devices & services and choose the gear (Configure).",
+        "menu_options": {
+          "finish": "Done",
+          "costs": "Add gas and fixed costs"
+        },
+        "menu_option_descriptions": {
+          "finish": "You see the data of your agent and, with a P1 meter, your electricity use in euros.",
+          "costs": "This makes the costs per day more accurate. Have your energy bill at hand."
         }
       },
       "costs": {
         "title": "Gas and fixed costs",
-        "description": "Everything may stay empty. What you leave out is not counted. Enter amounts per day, in euros including VAT.",
+        "description": "This adds your fixed costs and gas to the costs per day. Take your annual or monthly energy bill and copy the amounts including VAT. Everything may stay empty.\n\n[Every question explained]({docs}/setup.en.md)",
         "data": {
-          "grid_operator": "Grid operator, electricity",
-          "fixed_costs": "Fixed costs, electricity",
-          "tax_reduction": "Energy tax reduction",
-          "gas_sensor": "Gas meter",
-          "gas_price": "Gas price",
-          "gas_price_entity": "Or: entity with the gas price",
-          "grid_operator_gas": "Grid operator, gas"
+          "period": "The amounts are per"
         },
         "data_description": {
-          "tax_reduction": "You get this back. Enter the amount, for example 1.70.",
-          "gas_price": "Fixed price per m³, including tax.",
-          "gas_price_entity": "For a price that changes. Choose this or the fixed price, not both."
+          "period": "Choose day, month or year, as on your bill; if it mixes them, choose year and multiply monthly amounts by 12. You may leave this empty if you enter no fixed amounts; the gas price is always per m³."
+        },
+        "sections": {
+          "electricity": {
+            "name": "Electricity",
+            "description": "Only counts if you chose a P1 meter.",
+            "data": {
+              "grid_operator": "Grid operator, electricity",
+              "fixed_costs": "Fixed costs, electricity",
+              "tax_reduction": "Energy tax reduction"
+            },
+            "data_description": {
+              "grid_operator": "What you pay for your connection to the electricity grid; on a Dutch bill under netbeheer, netbeheerkosten or systeembeheerkosten. If you leave this empty, it is not counted.",
+              "fixed_costs": "The fixed amount your energy supplier charges; on a Dutch bill or contract under vaste leveringskosten stroom. If you leave this empty, it is not counted.",
+              "tax_reduction": "A discount every home gets; on a Dutch bill under vermindering energiebelasting. If you leave this empty, your costs look higher."
+            }
+          },
+          "gas": {
+            "name": "Gas",
+            "description": "No gas? Skip this part.",
+            "data": {
+              "gas_sensor": "Gas meter",
+              "gas_price": "Gas price",
+              "gas_price_entity": "Or: entity with the gas price",
+              "grid_operator_gas": "Grid operator, gas"
+            },
+            "data_description": {
+              "gas_sensor": "Your gas meter in m³; it usually comes from the same smart meter, for example Gas consumption. If you leave this empty, you see no gas costs.",
+              "gas_price": "What you pay per m³, including taxes and VAT; your contract or bill shows this as the price per m³ of gas. Leave empty if you choose an entity below or have no gas.",
+              "gas_price_entity": "Only if your gas price keeps changing and is already in Home Assistant, for example through your energy supplier. Not sure? Leave this empty and enter the gas price above.",
+              "grid_operator_gas": "What you pay for your connection to the gas grid; on a Dutch bill under netbeheer gas. If you leave this empty, it is not counted."
+            }
+          }
         }
       }
     },
@@ -72,7 +108,8 @@
       "same_sensor": "The same sensor is used for use and return.",
       "gas_price_required": "Enter a gas price, or remove the gas meter.",
       "one_gas_price": "Choose a fixed gas price or an entity, not both.",
-      "invalid_amount": "This is not an amount. Enter digits only, for example 1.70."
+      "invalid_amount": "This is not an amount: {typed}. Enter digits only, without a thousands separator, for example 1.70.",
+      "period_required": "Choose whether your amounts are per day, month or year."
     },
     "abort": {
       "already_configured": "This agent has already been added.",
@@ -87,47 +124,61 @@
         "title": "What do you want to change?",
         "menu_options": {
           "meter": "P1 meter",
-          "costs": "Gas and fixed costs",
-          "screen": "Live screen"
+          "costs": "Gas and fixed costs"
         }
       },
       "meter": {
         "title": "Is this your P1 meter?",
-        "description": "With your own meter, Home Assistant works out what your electricity costs per day. The suggestion comes from your energy dashboard. No P1 meter? Leave everything empty.",
+        "description": "The P1 meter is your smart meter. Choose it here to see what your electricity costs per day.\n\n[Every question explained]({docs}/setup.en.md)",
         "data": {
           "usage_sensors": "Use from the grid",
           "feed_in_sensors": "Return to the grid"
         },
         "data_description": {
-          "usage_sensors": "The meter reading in kWh or Wh. If you have a day and a night tariff, choose both meters.",
-          "feed_in_sensors": "Leave empty if you return nothing."
+          "usage_sensors": "The meter in kWh for electricity you take from the grid; if you have one for day and one for night, choose both. You may leave this empty, but then you see no electricity costs.",
+          "feed_in_sensors": "The meter in kWh for electricity you return, for example from solar panels. Leave empty if you return nothing; otherwise the yield is not counted."
         }
       },
       "costs": {
         "title": "Gas and fixed costs",
-        "description": "Everything may stay empty. What you leave out is not counted. Enter amounts per day, in euros including VAT.",
+        "description": "This adds your fixed costs and gas to the costs per day. Take your annual or monthly energy bill and copy the amounts including VAT. Everything may stay empty.\n\n[Every question explained]({docs}/setup.en.md)",
         "data": {
-          "grid_operator": "Grid operator, electricity",
-          "fixed_costs": "Fixed costs, electricity",
-          "tax_reduction": "Energy tax reduction",
-          "gas_sensor": "Gas meter",
-          "gas_price": "Gas price",
-          "gas_price_entity": "Or: entity with the gas price",
-          "grid_operator_gas": "Grid operator, gas"
+          "period": "The amounts are per"
         },
         "data_description": {
-          "tax_reduction": "You get this back. Enter the amount, for example 1.70.",
-          "gas_price": "Fixed price per m³, including tax.",
-          "gas_price_entity": "For a price that changes. Choose this or the fixed price, not both."
-        }
-      },
-      "screen": {
-        "title": "Live screen",
-        "data": {
-          "show_to_all_users": "Also show the Live screen to users who are not administrators"
+          "period": "Applies to fixed amounts you enter or change now, not to the gas price. What is already there is per day and stays the same if you do not change it."
         },
-        "data_description": {
-          "show_to_all_users": "The address of this screen contains the read key. Anyone who sees the screen can also read the key."
+        "sections": {
+          "electricity": {
+            "name": "Electricity",
+            "description": "Only counts if you chose a P1 meter.",
+            "data": {
+              "grid_operator": "Grid operator, electricity",
+              "fixed_costs": "Fixed costs, electricity",
+              "tax_reduction": "Energy tax reduction"
+            },
+            "data_description": {
+              "grid_operator": "What you pay for your connection to the electricity grid; on a Dutch bill under netbeheer, netbeheerkosten or systeembeheerkosten. If you leave this empty, it is not counted.",
+              "fixed_costs": "The fixed amount your energy supplier charges; on a Dutch bill or contract under vaste leveringskosten stroom. If you leave this empty, it is not counted.",
+              "tax_reduction": "A discount every home gets; on a Dutch bill under vermindering energiebelasting. If you leave this empty, your costs look higher."
+            }
+          },
+          "gas": {
+            "name": "Gas",
+            "description": "No gas? Skip this part.",
+            "data": {
+              "gas_sensor": "Gas meter",
+              "gas_price": "Gas price",
+              "gas_price_entity": "Or: entity with the gas price",
+              "grid_operator_gas": "Grid operator, gas"
+            },
+            "data_description": {
+              "gas_sensor": "Your gas meter in m³; it usually comes from the same smart meter, for example Gas consumption. If you leave this empty, you see no gas costs.",
+              "gas_price": "What you pay per m³, including taxes and VAT; your contract or bill shows this as the price per m³ of gas. Leave empty if you choose an entity below or have no gas.",
+              "gas_price_entity": "Only if your gas price keeps changing and is already in Home Assistant, for example through your energy supplier. Not sure? Leave this empty and enter the gas price above.",
+              "grid_operator_gas": "What you pay for your connection to the gas grid; on a Dutch bill under netbeheer gas. If you leave this empty, it is not counted."
+            }
+          }
         }
       }
     },
@@ -136,13 +187,29 @@
       "same_sensor": "The same sensor is used for use and return.",
       "gas_price_required": "Enter a gas price, or remove the gas meter.",
       "one_gas_price": "Choose a fixed gas price or an entity, not both.",
-      "invalid_amount": "This is not an amount. Enter digits only, for example 1.70."
+      "invalid_amount": "This is not an amount: {typed}. Enter digits only, without a thousands separator, for example 1.70.",
+      "period_required": "Choose whether your amounts are per day, month or year."
+    }
+  },
+  "selector": {
+    "period": {
+      "options": {
+        "day": "Day",
+        "month": "Month",
+        "year": "Year"
+      }
     }
   },
   "entity": {
     "sensor": {
       "battery_soc": {
         "name": "Battery SoC"
+      },
+      "battery_temperature": {
+        "name": "Battery temperature"
+      },
+      "battery_energy": {
+        "name": "Energy in the battery"
       },
       "grid_power": {
         "name": "Grid power"

@@ -22,6 +22,7 @@ async def async_get_config_entry_diagnostics(
             "entry": entry.as_dict() | {"state": entry.state.value},
             "last_update_success": coordinator and coordinator.last_update_success,
             "reading": coordinator.data if coordinator else None,
+            "has_live": bool(coordinator and coordinator.has_live),
         },
         TO_REDACT,
     )

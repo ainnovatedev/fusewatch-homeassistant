@@ -3,12 +3,12 @@
     "step": {
       "user": {
         "title": "Fusewatch koppelen",
-        "description": "Plak de leessleutel van je agent. Daarmee kan Home Assistant alleen lezen, niets aansturen.",
+        "description": "Met een leessleutel haalt Home Assistant de gegevens van je agent op. Hij kan alleen lezen, niets aansturen.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
         "data": {
           "api_key": "Leessleutel"
         },
         "data_description": {
-          "api_key": "Begint met fwl_. In Fusewatch: Live, Instellingen, Leessleutels voor Home Assistant."
+          "api_key": "Plak hier de hele sleutel; hij begint met fwl_. Je maakt hem in Fusewatch onder Live, Instellingen, Leessleutels voor Home Assistant."
         }
       },
       "reauth_confirm": {
@@ -18,7 +18,7 @@
           "api_key": "Leessleutel"
         },
         "data_description": {
-          "api_key": "Begint met fwl_. In Fusewatch: Live, Instellingen, Leessleutels voor Home Assistant."
+          "api_key": "Plak hier de hele sleutel; hij begint met fwl_. Je maakt hem in Fusewatch onder Live, Instellingen, Leessleutels voor Home Assistant."
         }
       },
       "reconfigure": {
@@ -28,37 +28,73 @@
           "api_key": "Leessleutel"
         },
         "data_description": {
-          "api_key": "Begint met fwl_. In Fusewatch: Live, Instellingen, Leessleutels voor Home Assistant."
+          "api_key": "Plak hier de hele sleutel; hij begint met fwl_. Je maakt hem in Fusewatch onder Live, Instellingen, Leessleutels voor Home Assistant."
         }
       },
       "meter": {
         "title": "Is dit je P1-meter?",
-        "description": "Met je eigen meter rekent Home Assistant uit wat je stroom per dag kost. Het voorstel komt uit je energiedashboard. Geen P1-meter? Laat alles leeg.",
+        "description": "De P1-meter is je slimme meter. Kies hem hier, dan zie je wat je stroom per dag kost. Staat er al iets? Dat komt uit je energiedashboard en klopt meestal.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
         "data": {
           "usage_sensors": "Afname van het net",
           "feed_in_sensors": "Teruglevering aan het net"
         },
         "data_description": {
-          "usage_sensors": "De tellerstand in kWh of Wh. Heb je dag- en nachttarief, kies dan beide tellers.",
-          "feed_in_sensors": "Laat leeg als je niets teruglevert."
+          "usage_sensors": "De teller in kWh van stroom die je van het net haalt; heb je er een voor dag en een voor nacht, kies ze allebei. Leeg laten mag, dan zie je geen stroomkosten.",
+          "feed_in_sensors": "De teller in kWh van stroom die je teruglevert, bijvoorbeeld met zonnepanelen. Laat leeg als je niets teruglevert; anders telt de opbrengst niet mee."
+        }
+      },
+      "more": {
+        "title": "Nog iets toevoegen?",
+        "description": "Je kunt nu stoppen. Gas en vaste kosten toevoegen kan later altijd nog: open Fusewatch onder Apparaten en diensten en kies het tandwiel (Configureer).",
+        "menu_options": {
+          "finish": "Klaar",
+          "costs": "Gas en vaste kosten toevoegen"
+        },
+        "menu_option_descriptions": {
+          "finish": "Je ziet de gegevens van je agent en, met een P1-meter, je stroomverbruik in euro.",
+          "costs": "Dan kloppen de kosten per dag beter. Houd je energiefactuur bij de hand."
         }
       },
       "costs": {
         "title": "Gas en vaste kosten",
-        "description": "Alles mag leeg blijven. Wat je niet invult, telt niet mee. Vul bedragen per dag in, in euro en met btw.",
+        "description": "Hiermee tellen ook je vaste kosten en gas mee in de kosten per dag. Pak je jaarnota of maandfactuur erbij en neem de bedragen met btw over. Alles mag leeg blijven.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
         "data": {
-          "grid_operator": "Netbeheer stroom",
-          "fixed_costs": "Vaste kosten stroom",
-          "tax_reduction": "Vermindering energiebelasting",
-          "gas_sensor": "Gasmeter",
-          "gas_price": "Gasprijs",
-          "gas_price_entity": "Of: entiteit met de gasprijs",
-          "grid_operator_gas": "Netbeheer gas"
+          "period": "De bedragen zijn per"
         },
         "data_description": {
-          "tax_reduction": "Dit krijg je terug. Vul het bedrag in, bijvoorbeeld 1,70.",
-          "gas_price": "Vaste prijs per m³, met belasting.",
-          "gas_price_entity": "Voor een prijs die verandert. Kies deze of de vaste prijs, niet allebei."
+          "period": "Kies dag, maand of jaar, zoals op je factuur; staan ze door elkaar, kies dan jaar en reken maandbedragen keer 12. Leeg laten mag als je geen vaste bedragen invult; de gasprijs is altijd per m³."
+        },
+        "sections": {
+          "electricity": {
+            "name": "Stroom",
+            "description": "Telt alleen mee als je een P1-meter hebt gekozen.",
+            "data": {
+              "grid_operator": "Netbeheer stroom",
+              "fixed_costs": "Vaste kosten stroom",
+              "tax_reduction": "Vermindering energiebelasting"
+            },
+            "data_description": {
+              "grid_operator": "Wat je betaalt voor je aansluiting op het stroomnet; op je factuur onder netbeheer, netbeheerkosten of systeembeheerkosten. Laat je dit leeg, dan telt het niet mee.",
+              "fixed_costs": "Het vaste bedrag van je energieleverancier; op je factuur of in je contract onder vaste leveringskosten stroom. Laat je dit leeg, dan telt het niet mee.",
+              "tax_reduction": "Korting die iedereen met een woning krijgt; op je factuur onder vermindering energiebelasting. Laat je dit leeg, dan lijken je kosten hoger."
+            }
+          },
+          "gas": {
+            "name": "Gas",
+            "description": "Geen gas? Sla dit deel over.",
+            "data": {
+              "gas_sensor": "Gasmeter",
+              "gas_price": "Gasprijs",
+              "gas_price_entity": "Of: entiteit met de gasprijs",
+              "grid_operator_gas": "Netbeheer gas"
+            },
+            "data_description": {
+              "gas_sensor": "De teller van je gas in m³; die komt meestal van dezelfde slimme meter, bijvoorbeeld Gasverbruik. Laat je dit leeg, dan zie je geen gaskosten.",
+              "gas_price": "Wat je per m³ betaalt, met belasting en btw; op je contract of factuur staat dit als prijs per m³ gas. Laat leeg als je hieronder een entiteit kiest of geen gas hebt.",
+              "gas_price_entity": "Alleen als de gasprijs steeds verandert en al in Home Assistant staat, bijvoorbeeld via je energieleverancier. Weet je het niet, laat dit dan leeg en vul de gasprijs hierboven in.",
+              "grid_operator_gas": "Wat je betaalt voor je aansluiting op het gasnet; op je factuur onder netbeheer gas. Laat je dit leeg, dan telt het niet mee."
+            }
+          }
         }
       }
     },
@@ -72,7 +108,8 @@
       "same_sensor": "Dezelfde sensor staat bij afname en bij teruglevering.",
       "gas_price_required": "Vul een gasprijs in, of haal de gasmeter weg.",
       "one_gas_price": "Kies een vaste gasprijs of een entiteit, niet allebei.",
-      "invalid_amount": "Dit is geen bedrag. Vul alleen cijfers in, bijvoorbeeld 1,70."
+      "invalid_amount": "Dit is geen bedrag: {typed}. Vul alleen cijfers in, zonder punt voor duizendtallen, bijvoorbeeld 1,70.",
+      "period_required": "Kies of je bedragen per dag, maand of jaar zijn."
     },
     "abort": {
       "already_configured": "Deze agent is al toegevoegd.",
@@ -87,47 +124,61 @@
         "title": "Wat wil je wijzigen?",
         "menu_options": {
           "meter": "P1-meter",
-          "costs": "Gas en vaste kosten",
-          "screen": "Live-scherm"
+          "costs": "Gas en vaste kosten"
         }
       },
       "meter": {
         "title": "Is dit je P1-meter?",
-        "description": "Met je eigen meter rekent Home Assistant uit wat je stroom per dag kost. Het voorstel komt uit je energiedashboard. Geen P1-meter? Laat alles leeg.",
+        "description": "De P1-meter is je slimme meter. Kies hem hier, dan zie je wat je stroom per dag kost.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
         "data": {
           "usage_sensors": "Afname van het net",
           "feed_in_sensors": "Teruglevering aan het net"
         },
         "data_description": {
-          "usage_sensors": "De tellerstand in kWh of Wh. Heb je dag- en nachttarief, kies dan beide tellers.",
-          "feed_in_sensors": "Laat leeg als je niets teruglevert."
+          "usage_sensors": "De teller in kWh van stroom die je van het net haalt; heb je er een voor dag en een voor nacht, kies ze allebei. Leeg laten mag, dan zie je geen stroomkosten.",
+          "feed_in_sensors": "De teller in kWh van stroom die je teruglevert, bijvoorbeeld met zonnepanelen. Laat leeg als je niets teruglevert; anders telt de opbrengst niet mee."
         }
       },
       "costs": {
         "title": "Gas en vaste kosten",
-        "description": "Alles mag leeg blijven. Wat je niet invult, telt niet mee. Vul bedragen per dag in, in euro en met btw.",
+        "description": "Hiermee tellen ook je vaste kosten en gas mee in de kosten per dag. Pak je jaarnota of maandfactuur erbij en neem de bedragen met btw over. Alles mag leeg blijven.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
         "data": {
-          "grid_operator": "Netbeheer stroom",
-          "fixed_costs": "Vaste kosten stroom",
-          "tax_reduction": "Vermindering energiebelasting",
-          "gas_sensor": "Gasmeter",
-          "gas_price": "Gasprijs",
-          "gas_price_entity": "Of: entiteit met de gasprijs",
-          "grid_operator_gas": "Netbeheer gas"
+          "period": "De bedragen zijn per"
         },
         "data_description": {
-          "tax_reduction": "Dit krijg je terug. Vul het bedrag in, bijvoorbeeld 1,70.",
-          "gas_price": "Vaste prijs per m³, met belasting.",
-          "gas_price_entity": "Voor een prijs die verandert. Kies deze of de vaste prijs, niet allebei."
-        }
-      },
-      "screen": {
-        "title": "Live-scherm",
-        "data": {
-          "show_to_all_users": "Live-scherm ook tonen aan gebruikers die geen beheerder zijn"
+          "period": "Geldt voor vaste bedragen die je nu invult of wijzigt, niet voor de gasprijs. Wat er al staat is per dag en blijft gelijk als je het niet wijzigt."
         },
-        "data_description": {
-          "show_to_all_users": "Het adres van dit scherm bevat de leessleutel. Wie het scherm ziet, kan de sleutel dus ook lezen."
+        "sections": {
+          "electricity": {
+            "name": "Stroom",
+            "description": "Telt alleen mee als je een P1-meter hebt gekozen.",
+            "data": {
+              "grid_operator": "Netbeheer stroom",
+              "fixed_costs": "Vaste kosten stroom",
+              "tax_reduction": "Vermindering energiebelasting"
+            },
+            "data_description": {
+              "grid_operator": "Wat je betaalt voor je aansluiting op het stroomnet; op je factuur onder netbeheer, netbeheerkosten of systeembeheerkosten. Laat je dit leeg, dan telt het niet mee.",
+              "fixed_costs": "Het vaste bedrag van je energieleverancier; op je factuur of in je contract onder vaste leveringskosten stroom. Laat je dit leeg, dan telt het niet mee.",
+              "tax_reduction": "Korting die iedereen met een woning krijgt; op je factuur onder vermindering energiebelasting. Laat je dit leeg, dan lijken je kosten hoger."
+            }
+          },
+          "gas": {
+            "name": "Gas",
+            "description": "Geen gas? Sla dit deel over.",
+            "data": {
+              "gas_sensor": "Gasmeter",
+              "gas_price": "Gasprijs",
+              "gas_price_entity": "Of: entiteit met de gasprijs",
+              "grid_operator_gas": "Netbeheer gas"
+            },
+            "data_description": {
+              "gas_sensor": "De teller van je gas in m³; die komt meestal van dezelfde slimme meter, bijvoorbeeld Gasverbruik. Laat je dit leeg, dan zie je geen gaskosten.",
+              "gas_price": "Wat je per m³ betaalt, met belasting en btw; op je contract of factuur staat dit als prijs per m³ gas. Laat leeg als je hieronder een entiteit kiest of geen gas hebt.",
+              "gas_price_entity": "Alleen als de gasprijs steeds verandert en al in Home Assistant staat, bijvoorbeeld via je energieleverancier. Weet je het niet, laat dit dan leeg en vul de gasprijs hierboven in.",
+              "grid_operator_gas": "Wat je betaalt voor je aansluiting op het gasnet; op je factuur onder netbeheer gas. Laat je dit leeg, dan telt het niet mee."
+            }
+          }
         }
       }
     },
@@ -136,13 +187,29 @@
       "same_sensor": "Dezelfde sensor staat bij afname en bij teruglevering.",
       "gas_price_required": "Vul een gasprijs in, of haal de gasmeter weg.",
       "one_gas_price": "Kies een vaste gasprijs of een entiteit, niet allebei.",
-      "invalid_amount": "Dit is geen bedrag. Vul alleen cijfers in, bijvoorbeeld 1,70."
+      "invalid_amount": "Dit is geen bedrag: {typed}. Vul alleen cijfers in, zonder punt voor duizendtallen, bijvoorbeeld 1,70.",
+      "period_required": "Kies of je bedragen per dag, maand of jaar zijn."
+    }
+  },
+  "selector": {
+    "period": {
+      "options": {
+        "day": "Dag",
+        "month": "Maand",
+        "year": "Jaar"
+      }
     }
   },
   "entity": {
     "sensor": {
       "battery_soc": {
         "name": "Acculading"
+      },
+      "battery_temperature": {
+        "name": "Accutemperatuur"
+      },
+      "battery_energy": {
+        "name": "Energie in de accu"
       },
       "grid_power": {
         "name": "Vermogen net"

@@ -20,6 +20,8 @@ EXPECTED = {
     "sensor.fusewatch_house_power": "900",
     "sensor.fusewatch_solar_power": "1750",
     "sensor.fusewatch_battery_power": "-1200",
+    "sensor.fusewatch_battery_temperature": "31.0",
+    "sensor.fusewatch_battery_energy": "21.1",
     "sensor.fusewatch_mode": "charge",
     "sensor.fusewatch_updated": "2026-12-20T10:59:30+00:00",
     "sensor.fusewatch_best_moment_text": "Now is a good moment",
@@ -60,13 +62,32 @@ async def test_ids_and_values(
     assert price.attributes["prices"] == payload["prices"]
 
 
+async def test_mode_has_the_plan_per_quarter(
+    hass: HomeAssistant, aioclient_mock, payload, entry
+) -> None:
+    aioclient_mock.get(URL, json=payload)
+    await _setup(hass, entry)
+    assert aioclient_mock.mock_calls[0][1].query["quarters"] == "1"
+    mode = hass.states.get("sensor.fusewatch_mode")
+    assert mode.attributes["quarters"] == [
+        {"start_ts": NOON_TS + i * 900, "mode": "charge" if i < 4 else "normal"}
+        for i in range(8)
+    ]
+
+
 async def test_dutch_names(hass: HomeAssistant, aioclient_mock, payload, entry) -> None:
     hass.config.language = "nl"
     aioclient_mock.get(URL, json=payload)
     await _setup(hass, entry)
     assert aioclient_mock.mock_calls[0][1].query["lang"] == "nl"
     names = {e.original_name for e in er.async_get(hass).entities.values()}
-    assert {"Goed moment", "Prijs nu", "Acculading"} <= names
+    assert {
+        "Goed moment",
+        "Prijs nu",
+        "Acculading",
+        "Accutemperatuur",
+        "Energie in de accu",
+    } <= names
 
 
 async def test_price_changes_on_the_quarter_without_a_poll(
@@ -96,6 +117,8 @@ async def test_everything_empty(
     assert states.keys() == EXPECTED.keys()
     known = {k: v for k, v in states.items() if v != "unknown"}
     assert known == {
+        "sensor.fusewatch_battery_temperature": "unavailable",
+        "sensor.fusewatch_battery_energy": "unavailable",
         "sensor.fusewatch_mode": "none",
         "binary_sensor.fusewatch_good_moment": "off",
         "binary_sensor.fusewatch_good_moment_car_charging": "off",
@@ -116,6 +139,7 @@ async def test_everything_empty(
             "best_moment": {"start": "2026-12-20T12:00:00", "end": 5, "text": 5},
             "car_charging": "soon",
             "prices": [None, {}, {"start_ts": NOON_TS, "buy_eur_kwh": None}],
+            "quarters": [None, {}, {"start_ts": NOON_TS, "mode": 5}],
         },
     ],
 )
@@ -158,7 +182,7 @@ async def test_long_text_is_shortened(
     assert hass.states.get("sensor.fusewatch_best_moment_text").state == "x" * 255
 
 
-async def test_price_list_is_not_recorded(
+async def test_prices_and_plan_are_not_recorded(
     recorder_mock, hass: HomeAssistant, aioclient_mock, payload, entry
 ) -> None:
     aioclient_mock.get(URL, json=payload)
@@ -175,3 +199,5 @@ async def test_price_list_is_not_recorded(
     stored = await hass.data[DATA_INSTANCE].async_add_executor_job(stored_attributes)
     assert any("EUR/kWh" in attributes for attributes in stored)
     assert not any("buy_eur_kwh" in attributes for attributes in stored)
+    assert not any("start_ts" in attributes for attributes in stored)
+    assert not any("headline" in attributes for attributes in stored)

@@ -1,0 +1,273 @@
+// Draws the real panel on a minimal document; started by test_panel.py.
+import assert from "node:assert/strict";
+import { mock, test } from "node:test";
+
+class Node {
+  constructor(tag) {
+    Object.assign(this, { tag, children: [], attributes: {}, style: { setProperty() {} } });
+    this.listeners = {};
+    this.classList = {
+      toggle: (name, on) => {
+        const others = (this.attributes.class || "").split(" ").filter((item) => item && item !== name);
+        this.attributes.class = [...others, ...(on ? [name] : [])].join(" ");
+      },
+    };
+  }
+  setAttribute(name, value) { this.attributes[name] = String(value); }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
+  addEventListener(type, listener) { this.listeners[type] = listener; }
+  attachShadow() { return (this.shadowRoot = new Node("shadow")); }
+  get childElementCount() { return this.children.filter((child) => child instanceof Node).length; }
+  get text() { return this.children.map((child) => child.text ?? child).join(" "); }
+  all(name) {
+    return this.children.filter((child) => child instanceof Node).flatMap((child) => [
+      ...((child.attributes.class || "").split(" ").includes(name) || child.tag === name ? [child] : []),
+      ...child.all(name),
+    ]);
+  }
+}
+
+let Panel;
+globalThis.HTMLElement = class extends Node { constructor() { super("panel"); } };
+globalThis.customElements = { get: () => undefined, define: (_, panel) => { Panel = panel; } };
+globalThis.document = { createElement: (tag) => new Node(tag), createElementNS: (_, tag) => new Node(tag) };
+await import("../custom_components/fusewatch/frontend/fusewatch-panel.js");
+
+const NOW = 1_797_764_400; // 2026-12-20 12:00 in Amsterdam
+mock.timers.enable({ apis: ["Date"], now: NOW * 1000 });
+const quarters = (modes) => modes.map((mode, i) => ({ start_ts: NOW + i * 900, mode }));
+const prices = Array.from({ length: 8 }, (_, i) => ({ start_ts: NOW + (i - 2) * 900, buy_eur_kwh: 0.3 }));
+
+async function page(values, { language = "nl", route, live } = {}) {
+  const states = {};
+  const entities = {};
+  const all = { agent_online: ["on"], price_now: ["0.3", { prices }], battery_soc: ["64"], ...values };
+  for (const [key, [state, attributes = {}]] of Object.entries(all)) {
+    states[key] = { entity_id: key, state, attributes };
+    entities[key] = { entity_id: key, platform: "fusewatch", translation_key: key, device_id: "device" };
+  }
+  const calls = [];
+  const panel = new Panel();
+  panel.route = route;
+  panel.hass = {
+    states, entities, devices: { device: { config_entries: ["entry"] } },
+    locale: { language, time_format: "24", number_format: "language" },
+    config: { time_zone: "Europe/Amsterdam" }, themes: { darkMode: true },
+    callWS: async (message) => {
+      calls.push(message.type);
+      if (message.type === "fusewatch/agents") return [{ entry_id: "entry", name: "Home" }];
+      assert.deepEqual(message, { type: "fusewatch/live", entry_id: "entry" });
+      if (live === undefined) throw Object.assign(new Error("Unknown command."), { code: "unknown_command" });
+      return live && { ...live };
+    },
+  };
+  await new Promise((resolve) => { setImmediate(resolve); });
+  return { root: panel.shadowRoot, calls, panel };
+}
+
+const kinds = (root) => root.all("bar").map((bar) => bar.attributes.class.replace("bar ", ""));
+
+test("each quarter has the colour of what the battery does then", async () => {
+  const plan = quarters(["normal", "hold", "charge", "sell", "new-mode"]);
+  const { root } = await page({ mode: ["normal", { quarters: plan }] });
+  assert.deepEqual(kinds(root), [
+    "none past", "none past", "normal now", "hold", "charge", "sell", "none", "none",
+  ]);
+  const legend = root.all("legend")[0].text;
+  for (const word of ["Huis op accu", "Lading vasthouden", "Laden uit het net", "Verkopen aan het net", "Geen plan"]) {
+    assert.ok(legend.includes(word), word);
+  }
+});
+
+test("without a plan there are only prices", async () => {
+  const { root } = await page({ mode: ["none", { quarters: [] }] });
+  assert.ok(kinds(root).every((kind) => kind.startsWith("none")));
+  assert.equal(root.all("legend").length, 0);
+});
+
+test("says what the battery does, until when and what comes next", async () => {
+  const mode = ["normal", { quarters: quarters(["normal", "normal", "charge"]) }];
+  const nl = (await page({ mode, battery_power: ["1200"] })).root.text;
+  assert.match(nl, /Nu tot 12:30\s+Huis op accu\s+daarna laden uit het net/);
+  assert.match(nl, /Nu 30,0 ct\s+per kWh/);
+  assert.equal(nl.match(/tot 12:30/g).length, 1);
+  const en = (await page({ mode, battery_power: ["1200"] }, { language: "en" })).root.text;
+  assert.match(en, /Now until 12:30\s+Home on battery\s+then charge from the grid/);
+});
+
+test("the end of the known plan is not a change", async () => {
+  const { root } = await page({ mode: ["hold", { quarters: quarters(["hold", "hold"]) }] });
+  assert.doesNotMatch(root.text, /Nu tot/);
+});
+
+test("does not say home on battery while the sun charges it", async () => {
+  const mode = ["normal", { quarters: quarters(["normal", "charge"]) }];
+  const { root } = await page({ mode, battery_power: ["-800"] });
+  assert.match(root.text, /Zon laadt de accu\s+vanaf 12:15 laden uit het net/);
+  assert.doesNotMatch(root.text, /ct · huis op accu/);
+});
+
+test("the drawing shows the power and its direction", async () => {
+  const power = { grid_power: ["-1500"], house_power: ["420"], solar_power: ["2900"], battery_power: ["-980"] };
+  const { root } = await page(power);
+  const flow = root.all("flow")[0];
+  for (const text of ["2,9 kW", "420 W", "1,5 kW", "980 W", "NAAR NET", "IN DE ACCU", "64%"]) {
+    assert.ok(flow.text.includes(text), text);
+  }
+  assert.equal(flow.all("idle").length, 0);
+});
+
+test("an offline agent is not reachable and does nothing now", async () => {
+  const values = {
+    agent_online: ["off"], updated: ["2026-12-20T10:40:00+01:00"], battery_power: ["1200"], grid_power: ["1500"],
+    mode: ["normal", { quarters: quarters(["normal", "normal", "charge"]) }],
+  };
+  const { root } = await page(values);
+  assert.match(root.text, /De agent is niet bereikbaar\.\s+Laatste meting: zondag 20 december om 10:40\./);
+  assert.equal(root.all("doing").length, 0);
+  assert.doesNotMatch(root.text, /Nu tot|daarna/);
+  const flow = root.all("flow")[0];
+  assert.equal(flow.all("idle").length, 4);
+  assert.equal(flow.all("dots").length, 0);
+  assert.match(flow.all("svg")[0].attributes["aria-label"], /^Laatst gemeten stroom:/);
+
+  const en = (await page(values, { language: "en" })).root;
+  assert.match(en.text, /The agent cannot be reached\.\s+Last measurement: Sunday/);
+  assert.equal(en.all("doing").length, 0);
+});
+
+test("an offline agent without a known measurement has no time", async () => {
+  const { root } = await page({ agent_online: ["off"], updated: ["unknown"] });
+  assert.match(root.text, /De agent is niet bereikbaar/);
+  assert.doesNotMatch(root.text, /Laatste meting/);
+});
+
+test("there is one page, also behind an old link to Live, and it asks for no key", async () => {
+  const { root, calls } = await page({}, { language: "en", route: { path: "/live" } });
+  assert.equal(root.all("flow").length, 1);
+  assert.equal(root.all("iframe").length, 0);
+  assert.ok(root.all("button").every((button) => button.attributes.role !== "tab"));
+  assert.deepEqual(calls, ["fusewatch/agents", "fusewatch/live"]);
+});
+
+const LIVE = {
+  headline: "De accu laadt uit het net (16,3 kW). De accu staat op 21%.",
+  battery_kwh: 21.1, battery_temp_c: 31, solar_today_kwh: 17.2, house_today_kwh: 6.4,
+  grid_import_today_kwh: 132.9, grid_export_today_kwh: 28.7,
+  battery_charge_today_kwh: 30, battery_discharge_today_kwh: 15,
+  battery_gain_today_eur: 0.79, battery_carry_over_eur: 5.15,
+  plan_changed_ts: NOW - 600, plan_changed_text: "Plan aangepast om 11.50: verbruik hoger dan verwacht.",
+  plan: [
+    { start_ts: NOW - 1800, state: "solar", soc_start: null, soc_end: null, soc_measured: 40 },
+    { start_ts: NOW - 900, state: "sell", soc_start: 40, soc_end: 30, soc_measured: 31 },
+    { start_ts: NOW, state: "charge", soc_start: 31, soc_end: 35, soc_measured: null },
+    { start_ts: NOW + 900, state: "idle", soc_start: 35, soc_end: 35, soc_measured: null },
+  ],
+  price_forecast: [12, 13].map((hour) => (
+    { start_ts: NOW + hour * 3600, buy_eur_kwh: 0.25, low_eur_kwh: 0.2, high_eur_kwh: 0.3 })),
+  history: [-7200, -6900, -3600, -3300].map((ago, i) => (
+    { start_ts: NOW + ago, solar_w: 1000 * i, house_w: 400, grid_w: -600, battery_w: 0, battery_soc: 40 })),
+};
+const live = (changes = {}) => ({ received_ts: NOW - 30, live: { ...LIVE, ...changes } });
+const COSTS = {
+  mode: ["normal", { quarters: quarters(["normal", "normal"]) }],
+  electricity_cost_today: ["1.20", { usage: 1.5, feed_in: 0.3 }], total_cost_today: ["1.20"],
+};
+
+test("without live, or with empty fields, the rest of the page stays", async () => {
+  const empty = Object.fromEntries(Object.keys(LIVE).map((key) => [key, null]));
+  const without = (await page(COSTS)).root.text;
+  for (const answer of [null, { received_ts: null, live: null }, { received_ts: NOW, live: empty }]) {
+    const { root } = await page(COSTS, { live: answer });
+    assert.equal(root.text, without);
+    assert.doesNotMatch(root.text, /null|undefined|NaN/);
+    for (const part of ["total", "gain", "day", "charge-line", "changed", "forecast"]) {
+      assert.equal(root.all(part).length, 0, part);
+    }
+  }
+});
+
+test("the drawing also shows today's totals and what is in the battery", async () => {
+  const flow = (await page({}, { live: live() })).root.all("flow")[0];
+  assert.deepEqual(flow.all("total").map((item) => item.text), [
+    "vandaag 17,2 kWh", "vandaag 6,4 kWh", "vandaag 133 kWh in", "28,7 kWh uit", "21,1 kWh · 31 °C",
+  ]);
+  assert.match(flow.all("svg")[0].attributes["aria-label"], /21,1 kWh · 31 °C/);
+});
+
+test("says that the plan changed, and from the headline only what the page does not show", async () => {
+  const { root } = await page(COSTS, { live: live() });
+  assert.match(root.text, /Plan aangepast om 11\.50/);
+  assert.doesNotMatch(root.text, /De accu laadt uit het net|staat op 21/);
+  const warned = live({ headline: `${LIVE.headline} De meting van het net lijkt niet te kloppen.` });
+  assert.match((await page(COSTS, { live: warned })).root.text, /De meting van het net lijkt niet te kloppen\./);
+  const offline = (await page({ ...COSTS, agent_online: ["off"] }, { live: warned })).root.text;
+  assert.doesNotMatch(offline, /Plan aangepast|niet te kloppen/);
+});
+
+test("quarters that are over have the colour of what the battery did", async () => {
+  const { root } = await page(COSTS, { live: live({ price_forecast: [] }) });
+  // The schedule that was sent decides from now on; the plan only refines following the house.
+  assert.deepEqual(kinds(root), [
+    "sun past", "sell past", "normal now", "rest", "none", "none", "none", "none",
+  ]);
+  const legend = root.all("legend")[0].text;
+  for (const word of ["Zon laadt de accu", "Verkopen aan het net", "Accu rust", "Lading gemeten", "Lading verwacht"]) {
+    assert.ok(legend.includes(word), word);
+  }
+  assert.deepEqual(root.all("charge-line").map((line) => [line.attributes.class, line.attributes.d]), [
+    ["charge-line measured", "M1 60L2 69"], ["charge-line expected", "M2 69L3 65L4 65"],
+  ]);
+});
+
+test("a forecast is only there without real prices for tomorrow", async () => {
+  const { root } = await page(COSTS, { live: live() });
+  assert.equal(root.all("forecast").length, 2);
+  assert.match(root.text, /Morgen\s+· verwachting/);
+  const plot = root.all("plot")[1];
+  assert.equal(plot.attributes["aria-valuetext"], "Morgen 0:00–1:00 · verwacht 25,0 ct, tussen 20,0 ct en 30,0 ct · per kWh");
+  const real = [...prices, { start_ts: NOW + 12 * 3600, buy_eur_kwh: 0.31 }];
+  const known = (await page({ ...COSTS, price_now: ["0.3", { prices: real }] }, { live: live() })).root;
+  assert.equal(known.all("forecast").length, 0);
+  assert.doesNotMatch(known.text, /verwachting/);
+});
+
+test("the battery gain stands apart from the costs and their total", async () => {
+  const { root } = await page(COSTS, { live: live() });
+  const table = root.all("table")[0].text;
+  assert.equal(table, (await page(COSTS)).root.all("table")[0].text);
+  assert.match(table, /Totaal\s+€\s1,20/);
+  assert.match(root.all("gain")[0].text, /Accuwinst vandaag\s+€\s0,79 voorlopig\s+Lading die naar morgen gaat: €\s5,15\. Die zit er al in\. Telt niet mee/);
+});
+
+test("yesterday's data is not shown as today's", async () => {
+  const { root } = await page(COSTS, { live: { ...live(), received_ts: NOW - 86400 } });
+  assert.equal(root.all("gain").length, 0);
+  assert.ok(root.all("total").every((item) => !item.text.includes("vandaag")));
+});
+
+test("a gap in the measurements stays a gap", async () => {
+  const { root } = await page(COSTS, { live: live() });
+  assert.equal(root.all("row").length, 5);
+  assert.equal(root.all("solar").find((item) => item.all("run").length).all("run").length, 2);
+});
+
+test("the chosen bar, the chosen moment and the opened part stay after a refresh", async () => {
+  const { root, panel } = await page(COSTS, { live: live() });
+  const press = (node, key) => node.listeners.keydown({ key, preventDefault() {} });
+  press(root.all("plot")[0], "ArrowRight");
+  press(root.all("day")[0], "Home");
+  const details = root.all("details")[0];
+  details.open = true;
+  details.listeners.toggle();
+  const before = root.all("reading")[0].text;
+  assert.match(before, /^12:15–12:30/);
+
+  await panel._loadLive();
+  assert.notEqual(root.all("details")[0], details);
+  assert.equal(root.all("reading")[0].text, before);
+  assert.deepEqual(kinds(root).filter((kind) => kind.includes("chosen")), ["rest chosen"]);
+  assert.equal(root.all("day")[0].attributes["aria-valuenow"], "0");
+  assert.equal(root.all("details")[0].attributes.open, "");
+});
