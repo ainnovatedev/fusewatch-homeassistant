@@ -1,7 +1,8 @@
 # Fusewatch for Home Assistant
 
 See your Fusewatch agent in Home Assistant: battery charge, power, the electricity price and the best moment to
-switch something on. The integration only reads. It cannot control anything.
+switch something on. The integration cannot control anything. It only reads, unless you enter a meter key under
+**Configure**: then it sends one meter reading to Fusewatch every night.
 
 1. In Fusewatch, open **Live > Settings > Read keys for Home Assistant** and create a key.
 2. Install and restart, then go to **Settings > Devices & services > Add integration > Fusewatch** and paste the key.
@@ -26,7 +27,7 @@ on, which would count as a new good moment.
 `sensor.fusewatch_mode` has the plan per quarter of an hour in `quarters`.
 
 If Home Assistant reads your P1 meter, the integration also shows what electricity and gas cost today and yesterday.
-You can change the meter, gas and fixed costs later under **Configure**; see
+You can change the meter, gas, fixed costs and the meter key later under **Configure**; see
 [every question explained](docs/setup.en.md). A day is marked `approximate` when readings or prices are
 missing.
 
@@ -41,7 +42,8 @@ Development: see [docs/ontwikkelen.md](docs/ontwikkelen.md).
 <details><summary>Nederlands</summary>
 
 Zie je Fusewatch-agent in Home Assistant: de lading van de accu, het vermogen, de stroomprijs en het beste moment om
-iets aan te zetten. De integratie leest alleen. Ze kan niets aansturen.
+iets aan te zetten. De integratie kan niets aansturen. Ze leest alleen, tenzij je onder **Configureer** een meetsleutel
+invult: dan stuurt ze elke nacht één meterstand naar Fusewatch.
 
 1. Open in Fusewatch **Live > Instellingen > Leessleutels voor Home Assistant** en maak een sleutel.
 2. Installeer en herstart. Ga dan naar **Instellingen > Apparaten en diensten > Integratie toevoegen > Fusewatch** en
@@ -59,8 +61,8 @@ daarna weer `on`, en dat telt anders als een nieuw goed moment.
 `sensor.fusewatch_price_now` heeft de prijzen van vandaag en morgen in het attribuut `prices`, en
 `sensor.fusewatch_mode` het plan per kwartier in `quarters`.
 
-Leest Home Assistant je P1-meter uit, dan zie je ook wat stroom en gas vandaag en gisteren kosten. De meter, gas en vaste kosten
-wijzig je later onder **Configureer**; zie [uitleg bij elke vraag](docs/instellen.nl.md). Ontbreken er metingen of prijzen, dan staat de dag op `approximate` (bij benadering).
+Leest Home Assistant je P1-meter uit, dan zie je ook wat stroom en gas vandaag en gisteren kosten. De meter, gas, vaste kosten
+en de meetsleutel wijzig je later onder **Configureer**; zie [uitleg bij elke vraag](docs/instellen.nl.md). Ontbreken er metingen of prijzen, dan staat de dag op `approximate` (bij benadering).
 
 Heb je al een oud `rest:`-blok voor dezelfde agent? Haal dat eerst weg en herstart. Verwijder daarna de oude
 Fusewatch-entiteiten, anders krijgen de nieuwe een naam die eindigt op `_2`.

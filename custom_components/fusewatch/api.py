@@ -1,4 +1,4 @@
-"""Read-only client for the Fusewatch portal.
+"""Client for the Fusewatch portal.
 
 Errors never carry the key or the response: Home Assistant writes them to its log.
 """
@@ -11,6 +11,7 @@ from typing import Any
 import aiohttp
 
 READ_URL = "https://app.fusewatch.com/api/v1/lezen"
+METER_URL = "https://app.fusewatch.com/api/v1/meterstand"
 # The portal admits one request per agent in this period, for all its keys together.
 READ_LIMIT_SECONDS = 30
 TIMEOUT_SECONDS = 20
@@ -85,3 +86,22 @@ async def async_read(
     if not isinstance(data, dict):
         raise FusewatchConnectionError("unexpected response")
     return data
+
+
+async def async_send_meter_reading(
+    session: aiohttp.ClientSession, key: str, reading: dict[str, Any]
+) -> int:
+    """Send the meter reading of one midnight and return the HTTP status."""
+    try:
+        async with (
+            asyncio.timeout(TIMEOUT_SECONDS),
+            session.post(
+                METER_URL,
+                json=reading,
+                headers={"Authorization": f"Bearer {key}"},
+                allow_redirects=False,
+            ) as response,
+        ):
+            return response.status
+    except (aiohttp.ClientError, TimeoutError) as err:
+        raise FusewatchConnectionError(type(err).__name__) from None

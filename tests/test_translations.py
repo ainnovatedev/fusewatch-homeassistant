@@ -12,10 +12,11 @@ from custom_components.fusewatch import config_flow
 
 FOLDER = Path(config_flow.__file__).parent / "translations"
 LANGUAGES = ("nl", "en")
-KEY, METER, COSTS = (
+KEY, METER, COSTS, METER_KEY = (
     config_flow.KEY_SCHEMA,
     config_flow.METER_SCHEMA,
     config_flow.costs_schema({}),
+    config_flow.METER_KEY_SCHEMA,
 )
 FORMS = {
     "config": {
@@ -25,7 +26,12 @@ FORMS = {
         "meter": METER,
         "costs": COSTS,
     },
-    "options": {"meter": METER, "costs": COSTS},
+    "options": {
+        "meter": METER,
+        "costs": COSTS,
+        "meter_key": METER_KEY,
+        "meter_key_missing_meters": METER_KEY,
+    },
 }
 
 
@@ -70,3 +76,14 @@ def test_every_field_is_explained(language: str) -> None:
         for kind in ("data", "data_description")
     }
     assert expected - present == set()
+
+
+def test_sending_meter_readings_has_its_other_texts() -> None:
+    expected = {
+        "options.step.init.menu_options.meter_key",
+        "options.error.read_key",
+        "options.error.invalid_meter_key",
+        "issues.meter_key_refused.title",
+        "issues.meter_key_refused.description",
+    }
+    assert expected - set(_paths(_texts("nl"))) == set()

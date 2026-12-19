@@ -12,6 +12,8 @@ from homeassistant.setup import async_setup_component
 
 from .conftest import AGENT_ID, KEY, OTHER_KEY, URL
 
+METER_KEY = "fwm_not-a-real_key"
+
 P1 = {
     "usage_sensors": ["sensor.p1_in_1", "sensor.p1_in_2"],
     "feed_in_sensors": ["sensor.p1_out"],
@@ -359,19 +361,22 @@ async def test_options_change_one_part(
 ) -> None:
     aioclient_mock.get(URL, json=payload)
     entry.add_to_hass(hass)
-    hass.config_entries.async_update_entry(entry, options=P1 | {"grid_operator": 1.25})
+    meter_key = {"meter_key": METER_KEY}
+    hass.config_entries.async_update_entry(
+        entry, options=P1 | {"grid_operator": 1.25} | meter_key
+    )
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     flows = hass.config_entries.options
     result = await flows.async_init(entry.entry_id)
-    assert result["menu_options"] == ["meter", "costs"]
+    assert result["menu_options"] == ["meter", "costs", "meter_key"]
     result = await flows.async_configure(result["flow_id"], {"next_step_id": step})
     if step == "meter":
         assert _suggested(result) == P1
     result = await flows.async_configure(result["flow_id"], answer)
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == expected
+    assert entry.options == expected | meter_key
     assert entry.state is ConfigEntryState.LOADED
 
 
@@ -515,6 +520,123 @@ async def test_text_that_is_no_amount_is_refused(
     assert result["description_placeholders"]["typed"] == typed
     assert _suggested(result) == filled | {"period": "day"}
     assert "tax_reduction" not in entry.options
+
+
+async def _load(hass: HomeAssistant, aioclient_mock, payload, entry, options) -> None:
+    aioclient_mock.get(URL, json=payload)
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, options=options)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def _open_meter_key(hass: HomeAssistant, entry):
+    flows = hass.config_entries.options
+    result = await flows.async_init(entry.entry_id)
+    return await flows.async_configure(result["flow_id"], {"next_step_id": "meter_key"})
+
+
+async def _answer_meter_key(hass: HomeAssistant, result, answer):
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], answer
+    )
+    await hass.async_block_till_done()
+    return result
+
+
+async def test_meter_key_is_stored_kept_replaced_and_cleared(
+    hass: HomeAssistant, aioclient_mock, payload, entry
+) -> None:
+    others = P1 | {"grid_operator": 1.25}
+    await _load(hass, aioclient_mock, payload, entry, others)
+    result = await _open_meter_key(hass, entry)
+    assert result["step_id"] == "meter_key"
+    assert _suggested(result) == {}
+    await _answer_meter_key(hass, result, {"meter_key": f"  {METER_KEY}\n"})
+    assert entry.options == others | {"meter_key": METER_KEY}
+
+    result = await _open_meter_key(hass, entry)
+    shown = _suggested(result)
+    assert shown["meter_key"]
+    assert "fwm_" not in shown["meter_key"]
+    (field,) = result["data_schema"].schema.values()
+    assert field.config["type"] == "password"
+    await _answer_meter_key(hass, result, shown)
+    assert entry.options == others | {"meter_key": METER_KEY}
+
+    # Pasted behind the dots that stand for the stored key.
+    result = await _open_meter_key(hass, entry)
+    pasted = shown["meter_key"] + "fwm_other"
+    await _answer_meter_key(hass, result, {"meter_key": pasted})
+    assert entry.options == others | {"meter_key": "fwm_other"}
+
+    result = await _open_meter_key(hass, entry)
+    await _answer_meter_key(hass, result, {})
+    assert entry.options == others
+    assert entry.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.parametrize("stored", [{}, {"meter_key": METER_KEY}])
+@pytest.mark.parametrize(
+    ("typed", "error"),
+    [
+        (f" {KEY} ", "read_key"),
+        ("something", "invalid_meter_key"),
+        ("fwm_", "invalid_meter_key"),
+        ("fwm_a b", "invalid_meter_key"),
+    ],
+)
+async def test_wrong_meter_key_is_refused(
+    hass: HomeAssistant, aioclient_mock, payload, entry, stored, typed, error
+) -> None:
+    await _load(hass, aioclient_mock, payload, entry, P1 | stored)
+    result = await _open_meter_key(hass, entry)
+    before = _suggested(result)
+    result = await _answer_meter_key(hass, result, {"meter_key": typed})
+    assert result["errors"] == {"meter_key": error}
+    assert _suggested(result) == before
+    assert entry.options == P1 | stored
+
+
+@pytest.mark.parametrize(
+    ("chosen", "step"),
+    [
+        (P1, "meter_key"),
+        (P1 | {"usage_sensors": ["sensor.p1_in_1"]}, "meter_key_missing_meters"),
+        ({"usage_sensors": P1["usage_sensors"]}, "meter_key_missing_meters"),
+        (
+            {"usage_sensors": ["sensor.a", "sensor.b", "sensor.c"]},
+            "meter_key_missing_meters",
+        ),
+    ],
+)
+async def test_dashboard_with_more_meters_warns_without_blocking(
+    recorder_mock, hass: HomeAssistant, aioclient_mock, payload, entry, chosen, step
+) -> None:
+    from homeassistant.components.energy.data import async_get_manager
+
+    assert await async_setup_component(hass, "energy", {})
+    grid = {"type": "grid", "cost_adjustment_day": 0}
+    await (await async_get_manager(hass)).async_update(
+        {
+            "energy_sources": [
+                grid
+                | {
+                    "stat_energy_from": "sensor.p1_in_1",
+                    "stat_energy_to": "sensor.p1_out",
+                },
+                grid | {"stat_energy_from": "sensor.p1_in_2", "stat_energy_to": None},
+            ]
+        }
+    )
+    await _load(hass, aioclient_mock, payload, entry, chosen)
+    result = await _open_meter_key(hass, entry)
+    assert (result["step_id"], result["errors"]) == (step, {})
+    result = await _answer_meter_key(hass, result, {"meter_key": "fwl_wrong"})
+    assert result["step_id"] == step
+    result = await _answer_meter_key(hass, result, {"meter_key": METER_KEY})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == chosen | {"meter_key": METER_KEY}
 
 
 async def test_no_costs_without_asking_for_them(

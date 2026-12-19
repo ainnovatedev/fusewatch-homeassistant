@@ -41,3 +41,22 @@ Pak je jaarnota of maandfactuur. Neem de bedragen met btw over. Wat je leeg laat
 
 **Waarom staan er later andere bedragen?** Fusewatch bewaart alles per dag. Een bedrag per jaar staat er dan gedeeld
 door 365. Wat je niet wijzigt, blijft precies gelijk, ook als je voor een ander bedrag maand of jaar kiest.
+
+## 4. Meterstand terugsturen
+
+Dit mag je overslaan. Met een meetsleutel stuurt Home Assistant elke nacht de stand van je P1-meter naar Fusewatch.
+Daarmee worden je stroomkosten per dag in Fusewatch rechtgezet. Je vindt het alleen onder het tandwiel
+(**Configureer**), bij **Meterstand terugsturen**. Het werkt alleen als je bij vraag 2 je tellers hebt gekozen.
+
+| Vraag | Wat vul je in |
+|---|---|
+| Meetsleutel | De sleutel die begint met `fwm_`. Leeg als je niets wilt terugsturen. |
+
+**Waar maak je de meetsleutel?** In Fusewatch, op hetzelfde scherm als de leessleutels: **Live > Instellingen >
+Leessleutels voor Home Assistant**, onder **Meetsleutel voor je P1-meter**. Zie je dat kopje niet, dan staat het
+terugsturen in Fusewatch nog niet aan.
+
+**Heb je een teller voor dag en een voor nacht?** Kies ze dan allebei bij vraag 2, anders klopt de meterstand niet.
+
+**Wil je stoppen?** Maak het veld leeg. Wat al verstuurd is, blijft in Fusewatch staan. Trek je de meetsleutel in
+Fusewatch in, dan worden die meterstanden gewist.

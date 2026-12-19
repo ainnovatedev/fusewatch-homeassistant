@@ -33,7 +33,7 @@
       },
       "meter": {
         "title": "Is dit je P1-meter?",
-        "description": "De P1-meter is je slimme meter. Kies hem hier, dan zie je wat je stroom per dag kost. Staat er al iets? Dat komt uit je energiedashboard en klopt meestal.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
+        "description": "De P1-meter is je slimme meter. Kies hem hier, dan zie je wat je stroom per dag kost. Kies tellers die altijd doorlopen, niet een teller die elke dag op 0 begint. Staat er al iets? Dat komt uit je energiedashboard en klopt meestal.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
         "data": {
           "usage_sensors": "Afname van het net",
           "feed_in_sensors": "Teruglevering aan het net"
@@ -124,12 +124,13 @@
         "title": "Wat wil je wijzigen?",
         "menu_options": {
           "meter": "P1-meter",
-          "costs": "Gas en vaste kosten"
+          "costs": "Gas en vaste kosten",
+          "meter_key": "Meterstand terugsturen"
         }
       },
       "meter": {
         "title": "Is dit je P1-meter?",
-        "description": "De P1-meter is je slimme meter. Kies hem hier, dan zie je wat je stroom per dag kost.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
+        "description": "De P1-meter is je slimme meter. Kies hem hier, dan zie je wat je stroom per dag kost. Kies tellers die altijd doorlopen, niet een teller die elke dag op 0 begint.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
         "data": {
           "usage_sensors": "Afname van het net",
           "feed_in_sensors": "Teruglevering aan het net"
@@ -180,6 +181,26 @@
             }
           }
         }
+      },
+      "meter_key": {
+        "title": "Meterstand naar Fusewatch sturen",
+        "description": "Hiermee stuurt Home Assistant elke nacht de stand van je P1-meter naar Fusewatch. Daarmee worden je stroomkosten per dag in Fusewatch rechtgezet. Dit werkt alleen als je bij P1-meter je tellers hebt gekozen.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
+        "data": {
+          "meter_key": "Meetsleutel"
+        },
+        "data_description": {
+          "meter_key": "Plak hier de hele sleutel; hij begint met fwm_. Je maakt hem in Fusewatch onder Live, Instellingen, Leessleutels voor Home Assistant, bij Meetsleutel voor je P1-meter. Laat je dit leeg, dan stuurt Home Assistant niets terug. Staan er sterretjes, dan is er al een sleutel ingevuld."
+        }
+      },
+      "meter_key_missing_meters": {
+        "title": "Meterstand naar Fusewatch sturen",
+        "description": "Hiermee stuurt Home Assistant elke nacht de stand van je P1-meter naar Fusewatch. Daarmee worden je stroomkosten per dag in Fusewatch rechtgezet. Dit werkt alleen als je bij P1-meter je tellers hebt gekozen.\n\n**Let op: in je energiedashboard staan meer netmeters dan je bij P1-meter hebt gekozen.** Ontbreekt er een teller, bijvoorbeeld het nachttarief, dan klopt de meterstand niet. Telt je sensor alles al op, dan is het goed.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
+        "data": {
+          "meter_key": "Meetsleutel"
+        },
+        "data_description": {
+          "meter_key": "Plak hier de hele sleutel; hij begint met fwm_. Je maakt hem in Fusewatch onder Live, Instellingen, Leessleutels voor Home Assistant, bij Meetsleutel voor je P1-meter. Laat je dit leeg, dan stuurt Home Assistant niets terug. Staan er sterretjes, dan is er al een sleutel ingevuld."
+        }
       }
     },
     "error": {
@@ -188,7 +209,9 @@
       "gas_price_required": "Vul een gasprijs in, of haal de gasmeter weg.",
       "one_gas_price": "Kies een vaste gasprijs of een entiteit, niet allebei.",
       "invalid_amount": "Dit is geen bedrag: {typed}. Vul alleen cijfers in, zonder punt voor duizendtallen, bijvoorbeeld 1,70.",
-      "period_required": "Kies of je bedragen per dag, maand of jaar zijn."
+      "period_required": "Kies of je bedragen per dag, maand of jaar zijn.",
+      "read_key": "Dit is je leessleutel. Vul hier de meetsleutel in; die begint met fwm_.",
+      "invalid_meter_key": "Dit is geen meetsleutel. Die begint met fwm_."
     }
   },
   "selector": {
@@ -410,6 +433,12 @@
     },
     "cannot_connect": {
       "message": "Fusewatch is niet bereikbaar ({error})"
+    }
+  },
+  "issues": {
+    "meter_key_refused": {
+      "title": "De meetsleutel van {name} werkt niet meer",
+      "description": "Fusewatch accepteert de meetsleutel niet meer, dus er worden geen meterstanden verstuurd. Maak in Fusewatch een nieuwe, op hetzelfde scherm als de leessleutels. Open daarna Instellingen > Apparaten en diensten > Fusewatch, kies het tandwiel (Configureer) en dan Meterstand terugsturen. Plak daar de nieuwe sleutel, of maak het veld leeg om te stoppen."
     }
   }
 }

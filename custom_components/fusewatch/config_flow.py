@@ -45,6 +45,7 @@ from .const import (
     CONF_GAS_SENSOR,
     CONF_GRID_OPERATOR,
     CONF_GRID_OPERATOR_GAS,
+    CONF_METER_KEY,
     CONF_TAX_REDUCTION,
     CONF_USAGE_SENSORS,
     DOMAIN,
@@ -122,6 +123,16 @@ COSTS_SECTIONS = {
 COSTS_FIELDS = {
     str(field) for schema in COSTS_SECTIONS.values() for field in schema.schema
 }
+METER_KEY_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_METER_KEY): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD)
+        )
+    }
+)
+METER_KEY = re.compile(r"fwm_[A-Za-z0-9_-]+")
+# Shown instead of the stored key, which never goes back to the browser.
+STORED_KEY = "********"
 
 
 def costs_schema(answer: Mapping[str, Any]) -> vol.Schema:
@@ -226,6 +237,14 @@ def _gas_errors(costs: dict[str, Any]) -> dict[str, str]:
     ):
         return {SECTION_GAS: "gas_price_required"}
     return {}
+
+
+def _meter_key_errors(key: str) -> dict[str, str]:
+    if not key or METER_KEY.fullmatch(key):
+        return {}
+    if key.startswith("fwl_"):
+        return {CONF_METER_KEY: "read_key"}
+    return {CONF_METER_KEY: "invalid_meter_key"}
 
 
 class FusewatchConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -394,7 +413,9 @@ class FusewatchOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask what to change."""
-        return self.async_show_menu(step_id="init", menu_options=["meter", "costs"])
+        return self.async_show_menu(
+            step_id="init", menu_options=["meter", "costs", "meter_key"]
+        )
 
     async def async_step_meter(
         self, user_input: dict[str, Any] | None = None
@@ -424,6 +445,38 @@ class FusewatchOptionsFlow(OptionsFlowWithReload):
             errors=errors,
             description_placeholders=DOCS | {"typed": typed},
         )
+
+    async def async_step_meter_key(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the key that sends the meter reading to the portal."""
+        options = dict(self.config_entry.options)
+        stored = options.pop(CONF_METER_KEY, "")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            typed = user_input.get(CONF_METER_KEY, "").strip()
+            key = stored if typed == STORED_KEY else typed.removeprefix(STORED_KEY)
+            errors = _meter_key_errors(key)
+            if not errors:
+                return self.async_create_entry(
+                    data=options | ({CONF_METER_KEY: key} if key else {})
+                )
+        dashboard = await async_suggest_meters(self.hass)
+        missing_meters = any(
+            len(dashboard.get(direction, [])) > len(options.get(direction, []))
+            for direction in (CONF_USAGE_SENSORS, CONF_FEED_IN_SENSORS)
+        )
+        return self.async_show_form(
+            step_id="meter_key_missing_meters" if missing_meters else "meter_key",
+            data_schema=self.add_suggested_values_to_schema(
+                METER_KEY_SCHEMA, {CONF_METER_KEY: STORED_KEY} if stored else {}
+            ),
+            errors=errors,
+            description_placeholders=DOCS,
+        )
+
+    # The same question, with a warning in its text.
+    async_step_meter_key_missing_meters = async_step_meter_key
 
     @callback
     def _async_step(

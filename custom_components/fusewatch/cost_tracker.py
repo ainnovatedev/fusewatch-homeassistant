@@ -49,6 +49,30 @@ def cost_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}")
 
 
+def read_number(
+    hass: HomeAssistant,
+    entity_id: str,
+    converter: type[BaseUnitConverter] | None,
+    unit: str,
+) -> float | None:
+    """Return the state of an entity in a unit, None if it is not a usable number."""
+    state = hass.states.get(entity_id)
+    if state is None:
+        return None
+    try:
+        value = float(state.state)
+    except ValueError:
+        return None
+    if not math.isfinite(value):
+        return None
+    if converter is None:
+        return value
+    own_unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+    if own_unit not in converter.VALID_UNITS:
+        return None
+    return converter.convert(value, own_unit, unit)
+
+
 class CostTracker:
     """The costs of one customer's electricity and gas."""
 
@@ -159,25 +183,6 @@ class CostTracker:
             gas=gas,
         )
 
-    def _number(
-        self, entity_id: str, converter: type[BaseUnitConverter] | None, unit: str
-    ) -> float | None:
-        state = self._hass.states.get(entity_id)
-        if state is None:
-            return None
-        try:
-            value = float(state.state)
-        except ValueError:
-            return None
-        if not math.isfinite(value):
-            return None
-        if converter is None:
-            return value
-        own_unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
-        if own_unit not in converter.VALID_UNITS:
-            return None
-        return converter.convert(value, own_unit, unit)
-
     def _read_meter(
         self,
         ts: float,
@@ -186,7 +191,7 @@ class CostTracker:
         unit: str,
         silence: Silence,
     ) -> None:
-        value = self._number(sensor, converter, unit)
+        value = read_number(self._hass, sensor, converter, unit)
         state = self._hass.states.get(sensor)
         if value is not None and state is not None:
             self._ledger.read(sensor, ts, value, state.last_reported_timestamp, silence)
@@ -199,7 +204,7 @@ class CostTracker:
         self._read_meter(ts, self._gas, VolumeConverter, "m³", GAS)
         fixed_price = price = self._options.get(CONF_GAS_PRICE)
         if price is None and (entity_id := self._options.get(CONF_GAS_PRICE_ENTITY)):
-            price = self._number(entity_id, None, "")
+            price = read_number(self._hass, entity_id, None, "")
         if price is not None:
             self._ledger.note_gas_price(ts, price, whole_day=fixed_price is not None)
 

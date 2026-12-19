@@ -33,7 +33,7 @@
       },
       "meter": {
         "title": "Is this your P1 meter?",
-        "description": "The P1 meter is your smart meter. Choose it here to see what your electricity costs per day. Already filled in? That comes from your energy dashboard and is usually right.\n\n[Every question explained]({docs}/setup.en.md)",
+        "description": "The P1 meter is your smart meter. Choose it here to see what your electricity costs per day. Choose meters that keep counting up, not one that starts at 0 every day. Already filled in? That comes from your energy dashboard and is usually right.\n\n[Every question explained]({docs}/setup.en.md)",
         "data": {
           "usage_sensors": "Use from the grid",
           "feed_in_sensors": "Return to the grid"
@@ -124,12 +124,13 @@
         "title": "What do you want to change?",
         "menu_options": {
           "meter": "P1 meter",
-          "costs": "Gas and fixed costs"
+          "costs": "Gas and fixed costs",
+          "meter_key": "Send meter reading"
         }
       },
       "meter": {
         "title": "Is this your P1 meter?",
-        "description": "The P1 meter is your smart meter. Choose it here to see what your electricity costs per day.\n\n[Every question explained]({docs}/setup.en.md)",
+        "description": "The P1 meter is your smart meter. Choose it here to see what your electricity costs per day. Choose meters that keep counting up, not one that starts at 0 every day.\n\n[Every question explained]({docs}/setup.en.md)",
         "data": {
           "usage_sensors": "Use from the grid",
           "feed_in_sensors": "Return to the grid"
@@ -180,6 +181,26 @@
             }
           }
         }
+      },
+      "meter_key": {
+        "title": "Send the meter reading to Fusewatch",
+        "description": "With this, Home Assistant sends the reading of your P1 meter to Fusewatch every night. Fusewatch uses it to correct your electricity costs per day. This only works if you chose your meters under P1 meter.\n\n[Every question explained]({docs}/setup.en.md)",
+        "data": {
+          "meter_key": "Meter key"
+        },
+        "data_description": {
+          "meter_key": "Paste the whole key here; it starts with fwm_. You create it in Fusewatch under Live, Settings, Read keys for Home Assistant, at Meter key for your P1 meter. If you leave this empty, Home Assistant sends nothing back. Asterisks mean that a key is already filled in."
+        }
+      },
+      "meter_key_missing_meters": {
+        "title": "Send the meter reading to Fusewatch",
+        "description": "With this, Home Assistant sends the reading of your P1 meter to Fusewatch every night. Fusewatch uses it to correct your electricity costs per day. This only works if you chose your meters under P1 meter.\n\n**Note: your energy dashboard has more grid meters than you chose under P1 meter.** If one is missing, for example the night tariff, the meter reading is wrong. If your sensor already adds everything up, this is fine.\n\n[Every question explained]({docs}/setup.en.md)",
+        "data": {
+          "meter_key": "Meter key"
+        },
+        "data_description": {
+          "meter_key": "Paste the whole key here; it starts with fwm_. You create it in Fusewatch under Live, Settings, Read keys for Home Assistant, at Meter key for your P1 meter. If you leave this empty, Home Assistant sends nothing back. Asterisks mean that a key is already filled in."
+        }
       }
     },
     "error": {
@@ -188,7 +209,9 @@
       "gas_price_required": "Enter a gas price, or remove the gas meter.",
       "one_gas_price": "Choose a fixed gas price or an entity, not both.",
       "invalid_amount": "This is not an amount: {typed}. Enter digits only, without a thousands separator, for example 1.70.",
-      "period_required": "Choose whether your amounts are per day, month or year."
+      "period_required": "Choose whether your amounts are per day, month or year.",
+      "read_key": "This is your read key. Enter the meter key here; it starts with fwm_.",
+      "invalid_meter_key": "This is not a meter key. It starts with fwm_."
     }
   },
   "selector": {
@@ -410,6 +433,12 @@
     },
     "cannot_connect": {
       "message": "Fusewatch cannot be reached ({error})"
+    }
+  },
+  "issues": {
+    "meter_key_refused": {
+      "title": "The meter key of {name} no longer works",
+      "description": "Fusewatch no longer accepts the meter key, so no meter readings are sent. Create a new one in Fusewatch, on the same screen as the read keys. Then open Settings > Devices & services > Fusewatch, choose the gear (Configure) and then Send meter reading. Paste the new key there, or clear the field to stop."
     }
   }
 }

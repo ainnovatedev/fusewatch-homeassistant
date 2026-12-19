@@ -41,3 +41,22 @@ Take your annual or monthly energy bill. Copy the amounts including VAT. What yo
 
 **Why do I see different amounts later?** Fusewatch stores everything per day. An amount per year is then shown
 divided by 365. What you do not change stays exactly the same, even if you choose month or year for another amount.
+
+## 4. Send meter reading
+
+You can skip this. With a meter key, Home Assistant sends the reading of your P1 meter to Fusewatch every night.
+Fusewatch uses it to correct your electricity costs per day. You only find this under the gear (**Configure**), at
+**Send meter reading**. It only works if you chose your meters at question 2.
+
+| Question | What to enter |
+|---|---|
+| Meter key | The key that starts with `fwm_`. Leave empty if you do not want to send anything back. |
+
+**Where do you create the meter key?** In Fusewatch, on the same screen as the read keys: **Live > Settings > Read keys
+for Home Assistant**, under **Meter key for your P1 meter**. If you do not see that heading, sending readings is not
+switched on in Fusewatch yet.
+
+**Do you have one meter for day and one for night?** Choose both at question 2, or the meter reading is wrong.
+
+**Want to stop?** Clear the field. What has already been sent stays in Fusewatch. If you revoke the meter key in
+Fusewatch, those readings are deleted.

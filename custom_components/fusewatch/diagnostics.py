@@ -6,9 +6,10 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant
 
+from .const import CONF_METER_KEY
 from .coordinator import FusewatchConfigEntry
 
-TO_REDACT = {CONF_API_KEY, "agent_id", "name", "title", "unique_id"}
+TO_REDACT = {CONF_API_KEY, CONF_METER_KEY, "agent_id", "name", "title", "unique_id"}
 
 
 async def async_get_config_entry_diagnostics(

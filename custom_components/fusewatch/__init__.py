@@ -12,6 +12,7 @@ from .coordinator import (
     async_forget_live,
 )
 from .cost_tracker import CostTracker, cost_store
+from .meter_readings import async_forget_meter_readings, async_start_meter_readings
 from .panel import async_hide_panel_without_agents, async_setup_panel, async_show_panel
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
@@ -27,6 +28,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: FusewatchConfigEntry) -> bool:
     """Set up one agent."""
     await async_show_panel(hass)
+    # Before the first reading: a midnight must not depend on that one.
+    await async_start_meter_readings(hass, entry)
     coordinator = FusewatchCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     coordinator.costs = CostTracker(hass, entry, coordinator)
@@ -45,5 +48,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: FusewatchConfigEntry) -
 async def async_remove_entry(hass: HomeAssistant, entry: FusewatchConfigEntry) -> None:
     """Forget the readings of a removed agent, and the panel after the last."""
     await cost_store(hass, entry.entry_id).async_remove()
+    await async_forget_meter_readings(hass, entry.entry_id)
     async_forget_live(hass, entry.unique_id)
     async_hide_panel_without_agents(hass)
