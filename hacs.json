@@ -1,4 +1,5 @@
 {
   "name": "Fusewatch",
-  "homeassistant": "2026.12.0"
+  "homeassistant": "2026.12.0",
+  "country": ["NL"]
 }
