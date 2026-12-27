@@ -184,7 +184,7 @@
       },
       "meter_key": {
         "title": "Meterstand naar Fusewatch sturen",
-        "description": "Hiermee stuurt Home Assistant elke nacht de stand van je P1-meter naar Fusewatch. Daarmee worden je stroomkosten per dag in Fusewatch rechtgezet. Dit werkt alleen als je bij P1-meter je tellers hebt gekozen.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
+        "description": "Hiermee stuurt Home Assistant elke nacht de stand van je P1-meter naar Fusewatch. Daarmee worden je stroomkosten per dag in Fusewatch rechtgezet. Dit werkt alleen als je bij P1-meter je tellers hebt gekozen. Heb je zonnepanelen of lever je stroom terug, kies daar dan ook de teller voor teruglevering.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
         "data": {
           "meter_key": "Meetsleutel"
         },
@@ -194,7 +194,7 @@
       },
       "meter_key_missing_meters": {
         "title": "Meterstand naar Fusewatch sturen",
-        "description": "Hiermee stuurt Home Assistant elke nacht de stand van je P1-meter naar Fusewatch. Daarmee worden je stroomkosten per dag in Fusewatch rechtgezet. Dit werkt alleen als je bij P1-meter je tellers hebt gekozen.\n\n**Let op: in je energiedashboard staan meer netmeters dan je bij P1-meter hebt gekozen.** Ontbreekt er een teller, bijvoorbeeld het nachttarief, dan klopt de meterstand niet. Telt je sensor alles al op, dan is het goed.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
+        "description": "Hiermee stuurt Home Assistant elke nacht de stand van je P1-meter naar Fusewatch. Daarmee worden je stroomkosten per dag in Fusewatch rechtgezet. Dit werkt alleen als je bij P1-meter je tellers hebt gekozen. Heb je zonnepanelen of lever je stroom terug, kies daar dan ook de teller voor teruglevering.\n\n**Let op: in je energiedashboard staan meer netmeters dan je bij P1-meter hebt gekozen.** Ontbreekt er een teller, bijvoorbeeld het nachttarief of de teruglevering, dan klopt de meterstand niet. Telt je sensor alles al op, dan is het goed.\n\n[Uitleg bij elke vraag]({docs}/instellen.nl.md)",
         "data": {
           "meter_key": "Meetsleutel"
         },

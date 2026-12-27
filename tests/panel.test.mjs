@@ -165,6 +165,7 @@ const LIVE = {
     { start_ts: NOW, state: "charge", soc_start: 31, soc_end: 35, soc_measured: null },
     { start_ts: NOW + 900, state: "idle", soc_start: 35, soc_end: 35, soc_measured: null },
   ],
+  solar_measured: [{ start_ts: NOW - 900, battery: 0.25, house: 0.4 }],
   price_forecast: [12, 13].map((hour) => (
     { start_ts: NOW + hour * 3600, buy_eur_kwh: 0.25, low_eur_kwh: 0.2, high_eur_kwh: 0.3 })),
   history: [-7200, -6900, -3600, -3300].map((ago, i) => (
@@ -220,6 +221,74 @@ test("quarters that are over have the colour of what the battery did", async () 
   assert.deepEqual(root.all("charge-line").map((line) => [line.attributes.class, line.attributes.d]), [
     ["charge-line measured", "M1 60L2 69"], ["charge-line expected", "M2 69L3 65L4 65"],
   ]);
+});
+
+const near = (actual, expected) => {
+  assert.equal(actual.length, expected.length);
+  actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < 1e-6, `${actual} is not ${expected}`));
+};
+const box = (rect) => ["x", "width", "y", "height"].map((name) => Number(rect.attributes[name]));
+
+test("a bar that is over is filled with the measured solar, first the part for the battery", async () => {
+  const { root } = await page(COSTS, { live: live() });
+  const [battery, house, ...more] = root.all("solar-part");
+  assert.equal(more.length, 0);
+  assert.deepEqual([battery, house].map((part) => part.attributes.class), ["solar-part", "solar-part for-house"]);
+  near(box(battery), [1.1, 0.8, 75, 25]);
+  near(box(house), [1.1, 0.8, 35, 40]);
+  assert.deepEqual(kinds(root).slice(0, 2), ["sun past", "sell past"]);
+  assert.match(root.all("legend")[0].text, /Zon gemeten/);
+
+  const plot = root.all("plot")[0];
+  const order = plot.all("svg")[0].children.map((child) => child.attributes.class);
+  assert.ok(order.indexOf("solar-parts") < order.indexOf("halo"));
+  plot.listeners.keydown({ key: "ArrowLeft", preventDefault() {} });
+  assert.match(root.all("reading")[0].text, /^11:45–12:00 .* · 65% uit zon · accu 31% gemeten$/);
+  assert.match(plot.attributes["aria-valuetext"], /65% uit zon/);
+  assert.equal(kinds(root)[1], "sell past chosen");
+  const en = (await page(COSTS, { live: live(), language: "en" })).root;
+  assert.match(en.all("legend")[0].text, /Measured solar/);
+  en.all("plot")[0].listeners.keydown({ key: "ArrowLeft", preventDefault() {} });
+  assert.match(en.all("reading")[0].text, /65% from solar/);
+});
+
+test("measured solar goes down from zero at a negative price", async () => {
+  const listed = [{ start_ts: NOW - 900, buy_eur_kwh: -0.1 }, { start_ts: NOW, buy_eur_kwh: 0.3 }];
+  const { root } = await page({ price_now: ["0.3", { prices: listed }] }, { live: live({ plan: [] }) });
+  assert.equal(kinds(root)[0], "none past");
+  const [battery, house] = root.all("solar-part");
+  near(box(battery), [0.1, 0.8, 75, 6.25]);
+  near(box(house), [0.1, 0.8, 81.25, 10]);
+});
+
+test("in a longer bar each quarter has its own place", async () => {
+  const { panel } = await page(COSTS, { live: live() });
+  const hour = { start_ts: NOW - 3600, length: 3600, buy_eur_kwh: 0.3 };
+  const solar = new Map([[NOW - 3600, { battery: 0, house: 1 }], [NOW - 1800, { battery: 0.5, house: 0 }]]);
+  const parts = panel._solarParts(hour, NOW - 3600, (value) => 100 - value / 0.003, solar);
+  near(box(parts[0]), [0.1, 0.9, 0, 100]);
+  near(box(parts[1]), [2, 1, 50, 50]);
+  assert.equal(panel._solarShare(hour, solar), 0.75);
+});
+
+test("without usable measured solar the chart is as before", async () => {
+  const chart = (root) => JSON.stringify([root.all("plot").map((plot) => plot.all("svg")[0]), root.all("legend")[0].text]);
+  const { solar_measured: _, ...older } = LIVE;
+  const before = chart((await page(COSTS, { live: { received_ts: NOW - 30, live: older } })).root);
+  const at = (start_ts, battery, house) => ({ start_ts, battery, house });
+  for (const solar_measured of [
+    null, "soon", {}, [null, 3, "x"], [at(NOW - 900, "0.2", 0.3)], [at(NOW - 900, 0.2)], [at(null, 0.2, 0.3)],
+    [at(NOW - 900, 0, 0)], [at(NOW - 900, -1, NaN)], [at(NOW, 0.2, 0.3), at(NOW + 900, 0.2, 0.3), at(NOW + 12 * 3600, 0.2, 0.3)],
+  ]) {
+    assert.equal(chart((await page(COSTS, { live: live({ solar_measured }) })).root), before, JSON.stringify(solar_measured));
+  }
+});
+
+test("measured solar never fills more than the bar", async () => {
+  const solar_measured = [{ start_ts: NOW - 900, battery: 0.7, house: 0.8 }, { start_ts: NOW - 1800, battery: -2, house: 5 }];
+  const { root } = await page(COSTS, { live: live({ solar_measured }) });
+  const parts = root.all("solar-part").map(box);
+  near(parts.map((part) => part[3]), [100, 70, 30]);
 });
 
 test("a forecast is only there without real prices for tomorrow", async () => {

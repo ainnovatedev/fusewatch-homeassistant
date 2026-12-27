@@ -157,6 +157,9 @@ async def test_user_with_read_access_may_ask(
     hass_admin_user,
     hass_read_only_user,
 ) -> None:
+    payload["live"]["solar_measured"] = [
+        {"start_ts": NOON_TS - 900, "battery": 0.25, "house": 0.4}
+    ]
     aioclient_mock.get(URL, json=payload)
     await _setup(hass, entry)
     hass_admin_user.groups = hass_read_only_user.groups

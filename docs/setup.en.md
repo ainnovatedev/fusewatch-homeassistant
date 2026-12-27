@@ -18,7 +18,7 @@ the energy dashboard, they are already filled in. Is your meter not in the list?
 | Question | What to choose |
 |---|---|
 | Use from the grid | The meter in kWh for electricity you take from the grid. Often there are two: day and night. |
-| Return to the grid | The meter in kWh for electricity you return. Leave empty if you return nothing. |
+| Return to the grid | The meter in kWh for electricity you return. Leave empty if you return nothing. With solar panels, always fill it in: without this meter Fusewatch cannot correct what you return. |
 
 Then choose **Done** or **Add gas and fixed costs**.
 

@@ -184,7 +184,7 @@
       },
       "meter_key": {
         "title": "Send the meter reading to Fusewatch",
-        "description": "With this, Home Assistant sends the reading of your P1 meter to Fusewatch every night. Fusewatch uses it to correct your electricity costs per day. This only works if you chose your meters under P1 meter.\n\n[Every question explained]({docs}/setup.en.md)",
+        "description": "With this, Home Assistant sends the reading of your P1 meter to Fusewatch every night. Fusewatch uses it to correct your electricity costs per day. This only works if you chose your meters under P1 meter. If you have solar panels or return electricity, choose the return meter there too.\n\n[Every question explained]({docs}/setup.en.md)",
         "data": {
           "meter_key": "Meter key"
         },
@@ -194,7 +194,7 @@
       },
       "meter_key_missing_meters": {
         "title": "Send the meter reading to Fusewatch",
-        "description": "With this, Home Assistant sends the reading of your P1 meter to Fusewatch every night. Fusewatch uses it to correct your electricity costs per day. This only works if you chose your meters under P1 meter.\n\n**Note: your energy dashboard has more grid meters than you chose under P1 meter.** If one is missing, for example the night tariff, the meter reading is wrong. If your sensor already adds everything up, this is fine.\n\n[Every question explained]({docs}/setup.en.md)",
+        "description": "With this, Home Assistant sends the reading of your P1 meter to Fusewatch every night. Fusewatch uses it to correct your electricity costs per day. This only works if you chose your meters under P1 meter. If you have solar panels or return electricity, choose the return meter there too.\n\n**Note: your energy dashboard has more grid meters than you chose under P1 meter.** If one is missing, for example the night tariff or the return meter, the meter reading is wrong. If your sensor already adds everything up, this is fine.\n\n[Every question explained]({docs}/setup.en.md)",
         "data": {
           "meter_key": "Meter key"
         },

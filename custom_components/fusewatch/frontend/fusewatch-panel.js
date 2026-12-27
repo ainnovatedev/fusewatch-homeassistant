@@ -83,6 +83,8 @@ const TEXTS = {
     between: "tussen {low} en {high}",
     charge_measured: "accu {percent} gemeten",
     charge_expected: "accu {percent} verwacht",
+    solar_share: "{percent} uit zon",
+    solar_measured: "Zon gemeten",
     line_measured: "Lading gemeten (% rechts)",
     line_expected: "Lading verwacht (% rechts)",
     gain: "Accuwinst vandaag",
@@ -179,6 +181,8 @@ const TEXTS = {
     between: "between {low} and {high}",
     charge_measured: "battery {percent} measured",
     charge_expected: "battery {percent} expected",
+    solar_share: "{percent} from solar",
+    solar_measured: "Measured solar",
     line_measured: "Charge measured (% on the right)",
     line_expected: "Charge expected (% on the right)",
     gain: "Battery gain today",
@@ -255,6 +259,7 @@ button, select { font: inherit; color: inherit; }
   --fw-card: #fffdf8; --fw-ink: #1d1b17; --fw-mute: #786f62; --fw-track: #ebe5d8;
   --fw-solar: #dd8f00; --fw-grid: #3a76b6; --fw-house: #0f9772; --fw-battery: #7357d2;
   --fw-charge: #a48ff7; --fw-sell: #6fa9e2; --fw-normal: #34c28f; --fw-hold: #f472b6; --fw-none: #5d7189;
+  --fw-solar-battery: #f8b63d; --fw-solar-house: #fce3ad;
   --fw-room: #3f9b62; --fw-tight: #e08300; --fw-full: #c8402a;
 }
 :host(.dark) {
@@ -396,11 +401,15 @@ p { margin: 0; overflow-wrap: anywhere; }
 .bar.forecast.chosen { fill-opacity: .4; }
 .band { display: none; fill: var(--primary-text-color); opacity: .45; }
 .bar.chosen + .band { display: inline; }
+.solar-part { fill: var(--fw-solar-battery); }
+.solar-part.for-house { fill: var(--fw-solar-house); }
+.bar.chosen + .solar-parts { opacity: .3; }
 .charge-line, .halo { fill: none; stroke: var(--primary-text-color); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
 .halo { stroke: var(--card-background-color); stroke-width: 5; opacity: .6; }
 .expected { stroke-dasharray: 5 4; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; color: var(--secondary-text-color); font-size: 12px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
+.swatch.solar-parts { background: linear-gradient(var(--fw-solar-house) 60%, var(--fw-solar-battery) 60%); }
 .sample { width: 18px; border-top: 2px solid var(--primary-text-color); }
 .sample.dashed { border-top-style: dashed; }
 .zero { stroke: var(--secondary-text-color); stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -506,6 +515,7 @@ const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
 const isKnown = (state) => state && !["unavailable", "unknown"].includes(state.state);
 
 const list = (value) => (Array.isArray(value) ? value : []);
+const quartersOf = ({ start_ts: ts, length }) => Array.from({ length: length / QUARTER }, (_, i) => ts + i * QUARTER);
 
 // What Live says beyond the figures: the drawing and the plan already show those, with the sentence before them.
 function beyondFigures(headline) {
@@ -923,6 +933,19 @@ class FusewatchPanel extends HTMLElement {
     return kinds;
   }
 
+  // Per quarter that is over; less than half a percent is not worth drawing.
+  _solar(nowTs) {
+    const solar = new Map();
+    for (const part of list(this._liveData().solar_measured)) {
+      if (!isNumber(part?.start_ts) || part.start_ts >= nowTs) continue;
+      if (!isNumber(part.battery) || !isNumber(part.house)) continue;
+      const battery = Math.min(1, Math.max(0, part.battery));
+      const house = Math.min(1 - battery, Math.max(0, part.house));
+      if (battery + house >= 0.005) solar.set(part.start_ts, { battery, house });
+    }
+    return solar;
+  }
+
   // The charge in % at the end of each quarter: measured before now, expected from now on.
   _charges(nowTs) {
     const data = this._liveData();
@@ -1043,13 +1066,14 @@ class FusewatchPanel extends HTMLElement {
     const plan = this._plan(states);
     const kinds = this._kinds(plan, nowTs);
     const charges = this._charges(nowTs);
+    const solar = this._solar(nowTs);
     const all = [...days.today, ...days.tomorrow];
     const values = all.flatMap((price) => [price.buy_eur_kwh, price.low_eur_kwh, price.high_eur_kwh]).filter(isNumber);
     const scale = { top: Math.max(0.01, ...values), bottom: Math.min(0, ...values) };
     const reading = el("div", { class: "reading" });
     const charts = el("div", { class: "charts" });
     const bars = new Map();
-    const describe = (price) => this._priceParts(price, nowTs, today, kinds.get(price.start_ts), charges);
+    const describe = (price) => this._priceParts(price, nowTs, today, kinds.get(price.start_ts), charges, solar);
     const show = (price) => {
       for (const [item, bar] of bars) bar.classList.toggle("chosen", item === price && item.start_ts !== nowTs);
       const [main, rest] = describe(price);
@@ -1059,7 +1083,7 @@ class FusewatchPanel extends HTMLElement {
       const title = el("h3", {}, this._t(name));
       if (prices[0]?.forecast) title.append(el("span", { class: "muted" }, ` · ${this._t("forecast")}`));
       charts.append(el("div", {}, title, prices.length
-        ? this._chart(name, prices, scale, nowTs, kinds, charges, bars, show, describe)
+        ? this._chart(name, prices, scale, nowTs, kinds, charges, solar, bars, show, describe)
         : el("p", { class: "muted" }, this._t(name === "today" ? "no_prices" : "no_tomorrow"))));
     }
     const chosen = all.find((price) => price.start_ts === this._chosen)
@@ -1073,6 +1097,9 @@ class FusewatchPanel extends HTMLElement {
       .map((price) => kinds.get(price.start_ts) ?? "none"));
     const legend = Object.keys(KINDS).filter((kind) => shown.has(kind))
       .map((kind) => el("span", {}, el("i", { class: `swatch ${kind}` }), capital(this._t(KINDS[kind]))));
+    if (real.some((price) => price.buy_eur_kwh && this._solarShare(price, solar))) {
+      legend.push(el("span", {}, el("i", { class: "swatch solar-parts" }), this._t("solar_measured")));
+    }
     for (const [line, style] of [["measured", "sample"], ["expected", "sample dashed"]]) {
       if (real.some((price) => charges[line].has(price.start_ts))) {
         legend.push(el("span", {}, el("i", { class: style }), this._t(`line_${line}`)));
@@ -1083,7 +1110,7 @@ class FusewatchPanel extends HTMLElement {
   }
 
   // The sentence for one quarter, and what is said more quietly behind it.
-  _priceParts(price, nowTs, today, kind, charges) {
+  _priceParts(price, nowTs, today, kind, charges, solar) {
     const cents = this._cents(price.buy_eur_kwh);
     const parts = [price.forecast ? this._t("expected", { price: cents }) : cents];
     if (price.start_ts === nowTs) {
@@ -1101,6 +1128,8 @@ class FusewatchPanel extends HTMLElement {
     if (isNumber(price.sell_eur_kwh)) {
       rest.push(this._t("sell_price", { price: this._cents(price.sell_eur_kwh) }));
     }
+    const share = this._solarShare(price, solar);
+    if (share) rest.push(this._t("solar_share", { percent: `${this._number(share * 100, 0)}%` }));
     for (const line of price.start_ts === nowTs ? [] : ["measured", "expected"]) {
       const percent = charges[line].get(price.start_ts);
       if (percent !== undefined) rest.push(this._t(`charge_${line}`, { percent: `${this._number(percent, 0)}%` }));
@@ -1108,7 +1137,7 @@ class FusewatchPanel extends HTMLElement {
     return [parts.join(" · "), rest.join(" · ")];
   }
 
-  _chart(name, prices, scale, nowTs, kinds, charges, bars, show, describe) {
+  _chart(name, prices, scale, nowTs, kinds, charges, solar, bars, show, describe) {
     const first = prices[0].start_ts;
     const last = prices[prices.length - 1];
     const slots = Math.round((last.start_ts + last.length - first) / QUARTER);
@@ -1132,6 +1161,12 @@ class FusewatchPanel extends HTMLElement {
       });
       bars.set(price, bar);
       drawing.append(bar);
+      const parts = price.forecast ? [] : this._solarParts(price, first, y, solar);
+      if (parts.length) {
+        const group = svg("g", { class: "solar-parts" });
+        group.append(...parts);
+        drawing.append(group);
+      }
       if (price.forecast && isNumber(price.low_eur_kwh) && isNumber(price.high_eur_kwh)) {
         const top = y(price.high_eur_kwh);
         drawing.append(svg("rect", { class: "band", ...place, y: top, height: Math.max(y(price.low_eur_kwh) - top, 0.5) }));
@@ -1171,6 +1206,33 @@ class FusewatchPanel extends HTMLElement {
     this._stepping(plot, () => index, prices.length - 1, choose);
     return el("div", { class: Object.keys(lines).length ? "scaled" : undefined }, plot, hours,
       Object.keys(lines).length ? this._scale([["100%", 0], ["50%", 50], ["0%", 100]]) : undefined);
+  }
+
+  // From zero towards the price: first what went into the battery, then what the house used.
+  _solarParts(price, first, y, solar) {
+    const height = y(price.buy_eur_kwh) - y(0);
+    const from = (price.start_ts - first) / QUARTER;
+    const to = from + price.length / QUARTER;
+    const parts = [];
+    for (const ts of height ? quartersOf(price) : []) {
+      if (!solar.has(ts)) continue;
+      const { battery, house } = solar.get(ts);
+      const slot = (ts - first) / QUARTER;
+      const x = Math.max(slot, from + 0.1);
+      const width = Math.min(slot + 1, to - 0.1) - x;
+      for (const [style, start, part] of [["solar-part", 0, battery], ["solar-part for-house", battery, house]]) {
+        if (!part) continue;
+        const ends = [y(0) + height * start, y(0) + height * (start + part)];
+        parts.push(svg("rect", { class: style, x, width, y: Math.min(...ends), height: Math.abs(ends[1] - ends[0]) }));
+      }
+    }
+    return parts;
+  }
+
+  // The part of what the house and the battery needed that came from the sun.
+  _solarShare(price, solar) {
+    const known = quartersOf(price).filter((ts) => solar.has(ts)).map((ts) => solar.get(ts));
+    return known.length ? known.reduce((sum, { battery, house }) => sum + battery + house, 0) / known.length : 0;
   }
 
   // One path for each line, on the height of the chart from 0 to 100%. A missing quarter stays open.

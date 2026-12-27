@@ -18,7 +18,7 @@ energiedashboard ingesteld, dan staan ze er al. Staat je meter niet in de lijst,
 | Vraag | Wat kies je |
 |---|---|
 | Afname van het net | De teller in kWh van stroom die je van het net haalt. Vaak zijn het er twee: dag en nacht. |
-| Teruglevering aan het net | De teller in kWh van stroom die je teruglevert. Leeg als je niets teruglevert. |
+| Teruglevering aan het net | De teller in kWh van stroom die je teruglevert. Leeg als je niets teruglevert. Heb je zonnepanelen, vul hem dan altijd in: zonder deze teller kan Fusewatch je teruglevering niet rechtzetten. |
 
 Daarna kies je **Klaar** of **Gas en vaste kosten toevoegen**.
 

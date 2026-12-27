@@ -8,7 +8,8 @@ switch something on. The integration cannot control anything. It only reads, unl
 2. Install and restart, then go to **Settings > Devices & services > Add integration > Fusewatch** and paste the key.
 
 **Fusewatch** then appears in the sidebar: one page with the power now, the current per phase, what the battery will do,
-the electricity price and the costs per day. Administrators and users who may view all
+the electricity price and the costs per day. In the price chart, bars that are over are filled with the share of the use
+that came from measured solar. Administrators and users who may view all
 Fusewatch entities can open it. Home Assistant gives every normal user that right, also accounts for guests. A user
 without it still sees the item in the sidebar, but the page stays empty and says that access is missing.
 
@@ -52,7 +53,8 @@ invult: dan stuurt ze elke nacht één meterstand naar Fusewatch.
    plak de sleutel.
 
 Daarna staat **Fusewatch** in de zijbalk: één pagina met de stroom nu, de stroom per fase, wat de accu gaat doen,
-de stroomprijs en de kosten per dag. Beheerders en gebruikers die alle Fusewatch-entiteiten
+de stroomprijs en de kosten per dag. In de prijsgrafiek zijn voorbije staven gevuld met het deel van het verbruik dat uit
+gemeten zon kwam. Beheerders en gebruikers die alle Fusewatch-entiteiten
 mogen bekijken, kunnen haar openen. Home Assistant geeft elke gewone gebruiker dat recht, ook accounts voor gasten. Wie
 het niet heeft, ziet het item nog wel in de zijbalk, maar de pagina blijft leeg en meldt dat de toegang ontbreekt.
 
