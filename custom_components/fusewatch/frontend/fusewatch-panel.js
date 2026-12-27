@@ -71,6 +71,7 @@ const TEXTS = {
     automations: "Voor automatiseringen",
     automations_hint: "Gebruik deze sensoren in een automatisering, bijvoorbeeld om de vaatwasser te starten.",
     load_failed: "Het scherm kan nu niet worden geopend. Probeer het later opnieuw.",
+    no_access: "Je mag de Fusewatch-sensoren niet bekijken. Vraag de beheerder van Home Assistant om toegang.",
     retry: "Opnieuw proberen",
     loading: "Laden…",
     today_kwh: "vandaag {amount}",
@@ -166,6 +167,7 @@ const TEXTS = {
     automations: "For automations",
     automations_hint: "Use these sensors in an automation, for example to start the dishwasher.",
     load_failed: "The screen cannot be opened now. Try again later.",
+    no_access: "You may not view the Fusewatch sensors. Ask the administrator of Home Assistant for access.",
     retry: "Try again",
     loading: "Loading…",
     today_kwh: "today {amount}",
@@ -529,6 +531,7 @@ class FusewatchPanel extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._agents = undefined;
     this._agentsFailed = false;
+    this._refused = false;
     this._unreachable = false;
     this._entryId = undefined;
     this._live = undefined;
@@ -575,8 +578,11 @@ class FusewatchPanel extends HTMLElement {
     try {
       this._agents = await this._hass.callWS({ type: "fusewatch/agents" });
       this._agentsFailed = false;
-    } catch {
+      this._refused = false;
+    } catch (error) {
       this._agentsFailed = true;
+      this._refused = error?.code === "unauthorized";
+      if (this._refused) this._agents = undefined;
     }
     this._loadingAgents = false;
     if (!this._agents?.some((agent) => agent.entry_id === this._entryId)) {
@@ -661,7 +667,9 @@ class FusewatchPanel extends HTMLElement {
     this._drawHeader();
     this.classList.toggle("dark", this._hass.themes?.darkMode === true);
 
-    if (!this._agents) {
+    if (this._refused) {
+      this._message(this._t("no_access"));
+    } else if (!this._agents) {
       this._message(this._t(this._agentsFailed ? "load_failed" : "loading"),
         this._agentsFailed ? () => this._loadAgents() : undefined);
     } else if (!this._entryId) {

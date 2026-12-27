@@ -32,3 +32,38 @@ jobs:
       - run: uv run --frozen ruff check . && uv run --frozen ruff format --check .
 
       - run: uv run --frozen pytest -q --tb=short
+
+  veiligheid:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (volledige historie)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Geheimen (gitleaks, hele historie)
+        # Binary i.p.v. gitleaks-action: de eigen runner vindt acties van derden niet (404).
+        # Blokkeert alleen nieuwe treffers: .gitleaks-bekend.json is de stand bij invoering
+        # (docs/veiligheid-bekend.md). Loos alarm hoort in .gitleaks.toml, een echt geheim nergens.
+        run: |
+          VERSIE="8.30.1"
+          SHA256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+          curl -fsSL --retry 3 -o /tmp/gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${VERSIE}/gitleaks_${VERSIE}_linux_x64.tar.gz"
+          echo "${SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks git . --log-opts="--full-history HEAD" --baseline-path .gitleaks-bekend.json \
+            --no-banner --no-color --redact=100 --verbose
+
+      - name: Lekke pakketten (osv-scanner, alle lockfiles)
+        # Ook draaien als de geheimenstap faalt, zodat één run beide uitslagen geeft.
+        # --config: zonder dat geldt osv-scanner.toml niet voor lockfiles in submappen.
+        if: ${{ !cancelled() }}
+        run: |
+          VERSIE="2.8.1"
+          SHA256="57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f"
+          curl -fsSL --retry 3 -o /tmp/osv-scanner \
+            "https://github.com/google/osv-scanner/releases/download/v${VERSIE}/osv-scanner_linux_amd64"
+          echo "${SHA256}  /tmp/osv-scanner" | sha256sum -c -
+          chmod +x /tmp/osv-scanner
+          /tmp/osv-scanner scan source --recursive --config osv-scanner.toml .

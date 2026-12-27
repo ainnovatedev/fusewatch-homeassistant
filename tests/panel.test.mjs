@@ -39,7 +39,7 @@ mock.timers.enable({ apis: ["Date"], now: NOW * 1000 });
 const quarters = (modes) => modes.map((mode, i) => ({ start_ts: NOW + i * 900, mode }));
 const prices = Array.from({ length: 8 }, (_, i) => ({ start_ts: NOW + (i - 2) * 900, buy_eur_kwh: 0.3 }));
 
-async function page(values, { language = "nl", route, live } = {}) {
+async function page(values, { language = "nl", route, live, refused } = {}) {
   const states = {};
   const entities = {};
   const all = { agent_online: ["on"], price_now: ["0.3", { prices }], battery_soc: ["64"], ...values };
@@ -56,6 +56,7 @@ async function page(values, { language = "nl", route, live } = {}) {
     config: { time_zone: "Europe/Amsterdam" }, themes: { darkMode: true },
     callWS: async (message) => {
       calls.push(message.type);
+      if (refused) throw { code: refused, message: "Refused" };
       if (message.type === "fusewatch/agents") return [{ entry_id: "entry", name: "Home" }];
       assert.deepEqual(message, { type: "fusewatch/live", entry_id: "entry" });
       if (live === undefined) throw Object.assign(new Error("Unknown command."), { code: "unknown_command" });
@@ -354,4 +355,15 @@ test("figures per phase disappear when they grow old on the screen", async () =>
   panel._update();
   assert.equal(root.all("phase").length, 0);
   mock.timers.setTime(NOW * 1000);
+});
+
+test("a user who may not read the entities is told so", async () => {
+  const { root, calls } = await page({}, { refused: "unauthorized" });
+  assert.match(root.text, /Je mag de Fusewatch-sensoren niet bekijken\./);
+  assert.equal(root.all("button").length, 0);
+  assert.deepEqual(calls, ["fusewatch/agents"]);
+  const english = await page({}, { language: "en", refused: "unauthorized" });
+  assert.match(english.root.text, /You may not view the Fusewatch sensors\./);
+  const other = await page({}, { refused: "unknown_error" });
+  assert.match(other.root.text, /Probeer het later opnieuw/);
 });

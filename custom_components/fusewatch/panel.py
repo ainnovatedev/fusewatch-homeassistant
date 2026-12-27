@@ -4,11 +4,14 @@ from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
+from homeassistant.auth.models import User
+from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import panel_custom, websocket_api
 from homeassistant.components.frontend import async_panel_exists, async_remove_panel
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
@@ -54,6 +57,23 @@ def async_hide_panel_without_agents(hass: HomeAssistant) -> None:
         async_remove_panel(hass, DOMAIN, warn_if_unknown=False)
 
 
+def _may_read(hass: HomeAssistant, user: User, entry: FusewatchConfigEntry) -> bool:
+    """Return whether the user may read every enabled entity of the agent."""
+    if user.is_admin or user.permissions.access_all_entities(POLICY_READ):
+        return True
+    entities = [
+        entity.entity_id
+        for entity in er.async_entries_for_config_entry(
+            er.async_get(hass), entry.entry_id
+        )
+        if entity.disabled_by is None
+    ]
+    # Without entities there is nothing that grants access.
+    return bool(entities) and all(
+        user.permissions.check_entity(entity_id, POLICY_READ) for entity_id in entities
+    )
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/agents"})
 @callback
 def websocket_agents(
@@ -61,7 +81,14 @@ def websocket_agents(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """List the agents, for every user; the name is the title of the entry."""
+    """List the agents the user may read; the name is the title of the entry."""
+    entries = hass.config_entries.async_entries(DOMAIN, include_disabled=False)
+    readable = [entry for entry in entries if _may_read(hass, connection.user, entry)]
+    if entries and not readable:
+        connection.send_error(
+            msg["id"], websocket_api.ERR_UNAUTHORIZED, "No access to the entities"
+        )
+        return
     connection.send_result(
         msg["id"],
         [
@@ -70,9 +97,7 @@ def websocket_agents(
                 "name": entry.title,
                 "needs_key": any(entry.async_get_active_flows(hass, {SOURCE_REAUTH})),
             }
-            for entry in hass.config_entries.async_entries(
-                DOMAIN, include_disabled=False
-            )
+            for entry in readable
         ],
     )
 
@@ -86,7 +111,7 @@ def websocket_live(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Return what the Live page shows of one agent, for every user."""
+    """Return what the Live page shows of one agent the user may read."""
     entry: FusewatchConfigEntry | None = hass.config_entries.async_get_entry(
         msg["entry_id"]
     )
@@ -97,6 +122,11 @@ def websocket_live(
     ):
         connection.send_error(
             msg["id"], websocket_api.ERR_NOT_FOUND, "Agent not found or not loaded"
+        )
+        return
+    if not _may_read(hass, connection.user, entry):
+        connection.send_error(
+            msg["id"], websocket_api.ERR_UNAUTHORIZED, "No access to the entities"
         )
         return
     coordinator = entry.runtime_data

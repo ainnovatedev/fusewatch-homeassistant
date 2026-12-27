@@ -6,9 +6,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from homeassistant.auth.models import Group
 from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_integration
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -56,17 +58,18 @@ async def test_no_address_hands_out_the_key(
     assert KEY not in await response.text()
 
 
-async def test_every_user_sees_which_agent_needs_a_new_key(
+async def test_reading_user_sees_which_agent_needs_a_new_key(
     hass: HomeAssistant,
     hass_ws_client,
     hass_admin_user,
+    hass_read_only_user,
     aioclient_mock,
     payload,
     entry,
     second_entry,
 ) -> None:
     await _setup(hass, entry, second_entry)
-    hass_admin_user.groups = []
+    hass_admin_user.groups = hass_read_only_user.groups
 
     async def needs_key() -> dict[str, bool]:
         answer = await _ask(hass_ws_client, {"type": "fusewatch/agents"})
@@ -94,6 +97,91 @@ async def test_every_user_sees_which_agent_needs_a_new_key(
     assert result["reason"] == "reauth_successful"
     await hass.async_block_till_done()
     assert await needs_key() == {entry.entry_id: False, second_entry.entry_id: False}
+
+
+def _entity_policy(hass: HomeAssistant, *entries: MockConfigEntry) -> dict[str, Any]:
+    registry = er.async_get(hass)
+    return {
+        "entity_ids": {
+            entity.entity_id: {"read": True}
+            for entry in entries
+            for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+        }
+    }
+
+
+@pytest.mark.parametrize(
+    "policy",
+    [
+        {},
+        {"entities": {"domains": {"light": True}}},
+        {"entities": {"all": {"control": True}}},
+        {"entities": {"entity_ids": {"binary_sensor.fusewatch_agent_online": True}}},
+    ],
+)
+async def test_user_without_read_access_is_refused(
+    hass: HomeAssistant, hass_ws_client, hass_admin_user, entry, policy
+) -> None:
+    await _setup(hass, entry)
+    assert hass.states.get("binary_sensor.fusewatch_agent_online")
+    hass_admin_user.groups = [Group(name="Guests", policy=policy)]
+    for message in (
+        {"type": "fusewatch/agents"},
+        {"type": "fusewatch/live", "entry_id": entry.entry_id},
+    ):
+        answer = await _ask(hass_ws_client, message)
+        assert answer["success"] is False
+        assert answer["error"]["code"] == "unauthorized"
+        assert entry.title not in str(answer)
+
+
+async def test_user_without_read_access_is_refused_before_there_are_entities(
+    hass: HomeAssistant, hass_ws_client, hass_admin_user, aioclient_mock, entry
+) -> None:
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, status=503)
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    hass_admin_user.groups = [Group(name="Guests", policy={})]
+    answer = await _ask(hass_ws_client, {"type": "fusewatch/agents"})
+    assert answer["error"]["code"] == "unauthorized"
+
+
+@pytest.mark.parametrize("who", ["admin", "read_only", "every_entity"])
+async def test_user_with_read_access_gets_the_data(
+    hass: HomeAssistant,
+    hass_ws_client,
+    hass_admin_user,
+    hass_read_only_user,
+    entry,
+    who,
+) -> None:
+    await _setup(hass, entry)
+    if who == "read_only":
+        hass_admin_user.groups = hass_read_only_user.groups
+    elif who == "every_entity":
+        policy = {"entities": _entity_policy(hass, entry)}
+        hass_admin_user.groups = [Group(name="Housemates", policy=policy)]
+    agents = await _ask(hass_ws_client, {"type": "fusewatch/agents"})
+    assert [agent["entry_id"] for agent in agents["result"]] == [entry.entry_id]
+    live = await _ask(
+        hass_ws_client, {"type": "fusewatch/live", "entry_id": entry.entry_id}
+    )
+    assert live["result"].keys() == {"received_ts", "live", "fuse"}
+
+
+async def test_user_sees_only_the_agent_he_may_read(
+    hass: HomeAssistant, hass_ws_client, hass_admin_user, entry, second_entry
+) -> None:
+    await _setup(hass, entry, second_entry)
+    policy = {"entities": _entity_policy(hass, second_entry)}
+    hass_admin_user.groups = [Group(name="Neighbours", policy=policy)]
+    agents = await _ask(hass_ws_client, {"type": "fusewatch/agents"})
+    assert [agent["name"] for agent in agents["result"]] == [second_entry.title]
+    refused = await _ask(
+        hass_ws_client, {"type": "fusewatch/live", "entry_id": entry.entry_id}
+    )
+    assert refused["error"]["code"] == "unauthorized"
 
 
 async def test_panel_holds_no_key_and_its_script_is_served(

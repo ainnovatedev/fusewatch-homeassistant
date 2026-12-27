@@ -1,0 +1,19 @@
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+reason = "bekend bij invoering 2026-12-25, zie docs/veiligheid-bekend.md"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4403"
+reason = "bekend bij invoering 2026-12-25, zie docs/veiligheid-bekend.md"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4404"
+reason = "bekend bij invoering 2026-12-25, zie docs/veiligheid-bekend.md"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4405"
+reason = "bekend bij invoering 2026-12-25, zie docs/veiligheid-bekend.md"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4406"
+reason = "bekend bij invoering 2026-12-25, zie docs/veiligheid-bekend.md"

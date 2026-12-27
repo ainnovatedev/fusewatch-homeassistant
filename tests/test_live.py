@@ -148,12 +148,18 @@ async def test_reload_keeps_live(
     assert _asked(aioclient_mock) == [True, False]
 
 
-async def test_every_user_may_ask(
-    hass: HomeAssistant, aioclient_mock, payload, entry, hass_ws_client, hass_admin_user
+async def test_user_with_read_access_may_ask(
+    hass: HomeAssistant,
+    aioclient_mock,
+    payload,
+    entry,
+    hass_ws_client,
+    hass_admin_user,
+    hass_read_only_user,
 ) -> None:
     aioclient_mock.get(URL, json=payload)
     await _setup(hass, entry)
-    hass_admin_user.groups = []
+    hass_admin_user.groups = hass_read_only_user.groups
     answer = await _ask(hass_ws_client, entry.entry_id)
     assert answer["result"]["live"] == payload["live"]
 

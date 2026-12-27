@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Loos alarm: SHA1-hashes die detect-secrets zelf in .secrets.baseline schrijft"
+condition = "AND"
+paths = ['''(^|/)\.secrets\.baseline$''']
+regexTarget = "line"
+regexes = ['''"hashed_secret": "[0-9a-f]{40}"''']
