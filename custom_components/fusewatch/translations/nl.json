@@ -234,6 +234,33 @@
       "battery_energy": {
         "name": "Energie in de accu"
       },
+      "solar_today": {
+        "name": "Zon vandaag"
+      },
+      "house_today": {
+        "name": "Huis vandaag"
+      },
+      "grid_import_today": {
+        "name": "Uit net vandaag"
+      },
+      "grid_export_today": {
+        "name": "Naar net vandaag"
+      },
+      "battery_charge_today": {
+        "name": "In de accu vandaag"
+      },
+      "battery_discharge_today": {
+        "name": "Uit de accu vandaag"
+      },
+      "battery_gain_today": {
+        "name": "Accuwinst vandaag"
+      },
+      "battery_gain_month": {
+        "name": "Accuwinst deze maand"
+      },
+      "battery_gain_year": {
+        "name": "Accuwinst dit jaar"
+      },
       "grid_power": {
         "name": "Vermogen net"
       },
@@ -290,6 +317,15 @@
             "name": "Prijzen"
           }
         }
+      },
+      "cheapest_start": {
+        "name": "Goedkoopst vanaf nu: begin"
+      },
+      "cheapest_end": {
+        "name": "Goedkoopst vanaf nu: einde"
+      },
+      "cheapest_price": {
+        "name": "Goedkoopst vanaf nu: prijs"
       },
       "electricity_cost_today": {
         "name": "Stroomkosten vandaag",

@@ -1,5 +1,6 @@
 // Draws the real panel on a minimal document; started by test_panel.py.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { mock, test } from "node:test";
 
 class Node {
@@ -435,4 +436,129 @@ test("a user who may not read the entities is told so", async () => {
   assert.match(english.root.text, /You may not view the Fusewatch sensors\./);
   const other = await page({}, { refused: "unknown_error" });
   assert.match(other.root.text, /Probeer het later opnieuw/);
+});
+
+test("every text is there in both languages, with the same places to fill in", async () => {
+  const source = await readFile(new URL("../custom_components/fusewatch/frontend/fusewatch-panel.js", import.meta.url), "utf8");
+  const { nl, en } = new Function(`${source.slice(0, source.indexOf("\n};") + 3)} return TEXTS;`)();
+  assert.deepEqual(Object.keys(nl).sort(), Object.keys(en).sort());
+  const places = (text) => (text.match(/\{\w+\}/g) || []).sort();
+  for (const key of Object.keys(nl)) {
+    assert.ok(nl[key] && en[key], key);
+    assert.deepEqual(places(nl[key]), places(en[key]), key);
+  }
+});
+
+const flat = (node) => node.text.replace(/\s+/g, " ").trim();
+const hourly = (from, cents) => cents.flatMap((cent, hour) => Array.from({ length: 4 }, (_, i) => (
+  { start_ts: from + hour * 3600 + i * 900, buy_eur_kwh: cent / 100 })));
+const MIDNIGHT = NOW - 12 * 3600;
+// Cheapest and dearest of the whole day are both over at noon.
+const TODAY = hourly(MIDNIGHT, [
+  5, 5, 20, 20, 20, 20, 20, 45, 45, 20, 20, 20, 20, 12, 12.4, 20, 20, 31, 32, 20, 20, 20, 20, 20]);
+const TOMORROW = hourly(MIDNIGHT + 86400, [
+  20, 20, 10, 10, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 40, 20, 20, 20, 20, 20]);
+const priced = (listed) => ({ price_now: ["0.2", { prices: listed }] });
+const extremes = (root) => root.all("extremes").map(flat);
+const labels = (root, side) => root.all(side).map((scale) => scale.all("span").map((item) => item.text));
+
+test("each price chart has its own axis in cents, apart from the charge in percent", async () => {
+  const { root } = await page(priced([...TODAY, ...TOMORROW]), { live: live() });
+  const cents = ["50 ct", "40 ct", "30 ct", "20 ct", "10 ct", "0 ct"];
+  assert.deepEqual(labels(root, "cents"), [cents, cents]);
+  assert.deepEqual(labels(root.all("charts")[0], "percents"), [["accu", "100%", "50%", "0%"]]);
+  const below = await page(priced(hourly(NOW, [-4, 12])));
+  assert.deepEqual(labels(below.root, "cents"), [["15 ct", "10 ct", "5 ct", "0 ct", "-5 ct"]]);
+});
+
+test("says when power is cheapest and dearest, today only from now on", async () => {
+  const values = priced([...TODAY, ...TOMORROW]);
+  const nl = extremes((await page(values)).root);
+  assert.deepEqual(nl, [
+    "Goedkoopst vanaf nu 13:00–15:00 · vanaf 12,0 ct Duurst vanaf nu 17:00–19:00 · tot 32,0 ct",
+    "Goedkoopst 2:00–4:00 · 10,0 ct Duurst 18:00–19:00 · 40,0 ct",
+  ]);
+  const en = extremes((await page(values, { language: "en" })).root);
+  assert.match(en[0], /^Cheapest from now on 13:00–15:00 · from 12\.0 ct Priciest from now on 17:00–19:00 · up to 32\.0 ct$/);
+  const cheapNow = extremes((await page(priced(hourly(NOW, [10, 20, 30])))).root);
+  assert.match(cheapNow[0], /^Goedkoopst vanaf nu nu–13:00 · 10,0 ct/);
+});
+
+test("the text about a forecast says that it is one, and a flat price has no cheapest hour", async () => {
+  const price_forecast = [10, 20, 30].map((cent, i) => ({ start_ts: MIDNIGHT + 86400 + i * 3600, buy_eur_kwh: cent / 100 }));
+  const { root } = await page({}, { live: live({ price_forecast }) });
+  assert.deepEqual(extremes(root), [
+    "Vanaf nu steeds 30,0 ct", "Verwacht goedkoopst 0:00–1:00 · 10,0 ct Verwacht duurst 2:00–3:00 · 30,0 ct",
+  ]);
+  const over = await page(priced(hourly(MIDNIGHT, [10, 20])));
+  assert.deepEqual(extremes(over.root), []);
+});
+
+test("today so far is open and starts with the totals of the day", async () => {
+  const { root } = await page(COSTS, { live: live() });
+  assert.equal(root.all("details")[0].attributes.open, "");
+  assert.equal(flat(root.all("day-totals")[0]),
+    "Zon 17,2 kWh Huis 6,4 kWh Uit net 133 kWh Naar net 28,7 kWh In de accu 30,0 kWh Uit de accu 15,0 kWh");
+  const some = live({ history: null, house_today_kwh: null, solar_today_kwh: 0, grid_import_today_kwh: "7" });
+  const { root: early } = await page(COSTS, { live: some });
+  assert.match(flat(early.all("day-totals")[0]), /^Zon 0,0 kWh Naar net/);
+  assert.equal(early.all("day").length, 0);
+  assert.equal(root.all("reading-time")[0].text, "Gemeten om 11:05");
+});
+
+test("the figures of a scale never touch, however little is below or above zero", async () => {
+  for (const [high, low] of [[9000, -600], [400, -9000], [15000, -60], [0, -700], [3000, 0], [5000, -5000]]) {
+    const history = [high, low].map((grid_w, i) => ({ start_ts: NOW - 600 + i * 300, grid_w }));
+    const { root } = await page({}, { live: live({ history }) });
+    const tops = root.all("row")[0].all("scale")[0].all("span").map((item) => parseFloat(item.style.top)).sort((a, b) => a - b);
+    // A figure is 14 px high in a row of 64 px.
+    tops.slice(1).forEach((top, i) => assert.ok((top - tops[i]) * 0.64 >= 14, `${high} ${low}: ${tops}`));
+  }
+});
+
+const planned = (states) => states.map((state, i) => ({ start_ts: NOW + i * 900, state }));
+const steps = (root) => root.all("step").map(flat);
+
+test("the coming steps of the battery are told in words, with quarters taken together", async () => {
+  const plan = planned(["solar", "solar", "hold", "sell", "sell", "sell", "house", "house"]);
+  const { root } = await page({ mode: ["normal"], battery_power: ["-900"] }, { live: live({ plan: [...plan].reverse() }) });
+  assert.deepEqual(steps(root), [
+    "12:30–12:45 lading vasthouden", "12:45–13:30 verkopen aan het net", "vanaf 13:30 huis op accu",
+  ]);
+  const en = await page({ mode: ["normal"] }, { live: live({ plan }), language: "en" });
+  assert.equal(steps(en.root)[1], "12:45–13:30 sell to the grid");
+  const night = planned(Array.from({ length: 60 }, (_, i) => (i < 52 ? "house" : i < 56 ? "charge" : "hold")));
+  const { root: later } = await page({ mode: ["normal"] }, { live: live({ plan: night }) });
+  assert.deepEqual(steps(later), ["morgen 1:00–2:00 laden uit het net", "morgen vanaf 2:00 lading vasthouden"]);
+});
+
+test("the steps follow the schedule that was sent and replace the single next step", async () => {
+  const mode = ["normal", { quarters: quarters(["normal", "charge", "normal", "normal"]) }];
+  const { root } = await page({ mode }, { live: live({ plan: planned(["house", "sell", "solar", "idle"]) }) });
+  assert.deepEqual(steps(root), ["12:15–12:30 laden uit het net", "12:30–12:45 zon laadt de accu", "vanaf 12:45 accu rust"]);
+  assert.doesNotMatch(root.text, /daarna/);
+});
+
+test("without a usable plan, control or connection there are no steps", async () => {
+  const plan = planned(["house", "sell"]);
+  for (const [values, changes] of [
+    [{}, { plan: null }], [{}, { plan: "soon" }], [{}, { plan: [null, 3, { start_ts: "x", state: "sell" }, { start_ts: NOW + 900, state: "new" }] }],
+    [{}, { plan: planned(["house"]) }], [{ mode: ["none"] }, { plan }], [{ agent_online: ["off"] }, { plan }],
+  ]) {
+    const { root } = await page(values, { live: live(changes) });
+    assert.deepEqual(steps(root), []);
+    assert.doesNotMatch(root.text, /Straks|undefined|NaN/);
+  }
+});
+
+test("the battery gain of this month and this year, only when the portal sends it", async () => {
+  const both = live({ battery_gain_month_eur: 21.5, battery_gain_year_eur: 304.25 });
+  const gain = flat((await page(COSTS, { live: both })).root.all("gain")[0]);
+  assert.match(gain, /^Accuwinst vandaag € 0,79 voorlopig Accuwinst deze maand € 21,50 Accuwinst dit jaar € 304,25 Lading die naar morgen gaat/);
+  assert.match(flat((await page(COSTS, { live: both, language: "en" })).root.all("gain")[0]), /this month €21\.50 .*this year €304\.25 /);
+  const one = await page(COSTS, { live: live({ battery_gain_today_eur: null, battery_gain_month_eur: null, battery_gain_year_eur: 0 }) });
+  assert.equal(flat(one.root.all("gain")[0]), "Accuwinst dit jaar € 0,00 Telt niet mee in het totaal hierboven.");
+  assert.doesNotMatch((await page(COSTS, { live: live() })).root.text, /deze maand|dit jaar/);
+  const old = await page(COSTS, { live: { ...both, received_ts: NOW - 86400 } });
+  assert.equal(old.root.all("gain").length, 0);
 });

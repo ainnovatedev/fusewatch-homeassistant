@@ -60,3 +60,28 @@ switched on in Fusewatch yet.
 
 **Want to stop?** Clear the field. What has already been sent stays in Fusewatch. If you revoke the meter key in
 Fusewatch, those readings are deleted.
+
+## 5. Your own dashboard and automations
+
+There is nothing to set up here. The figures on the Fusewatch page are also sensors:
+
+| Name | Entity | What it is |
+|---|---|---|
+| Solar today | `sensor.fusewatch_solar_today` | kWh from your solar panels |
+| Home today | `sensor.fusewatch_house_today` | kWh your home used |
+| From grid today | `sensor.fusewatch_grid_import_today` | kWh from the grid |
+| To grid today | `sensor.fusewatch_grid_export_today` | kWh to the grid |
+| To battery today | `sensor.fusewatch_battery_charge_today` | kWh into the battery |
+| From battery today | `sensor.fusewatch_battery_discharge_today` | kWh out of the battery |
+| Battery gain today | `sensor.fusewatch_battery_gain_today` | Euro; below zero the battery cost money |
+| Battery gain this month | `sensor.fusewatch_battery_gain_month` | Euro; below zero the battery cost money |
+| Battery gain this year | `sensor.fusewatch_battery_gain_year` | Euro; below zero the battery cost money |
+| Cheapest from now on: start | `sensor.fusewatch_cheapest_start` | Time the cheapest hours start |
+| Cheapest from now on: end | `sensor.fusewatch_cheapest_end` | Time they end |
+| Cheapest from now on: price | `sensor.fusewatch_cheapest_price` | Lowest price in euro per kWh |
+
+**Why is a total sometimes unavailable?** Just after midnight Home Assistant waits for the first figures of the new day.
+That usually takes a few minutes.
+
+**When is it cheapest?** This only looks at today, from now on, and moves along every quarter of an hour. If the price
+stays the same, there is no value. Cheapest can differ from the best moment, because Fusewatch chooses that itself.

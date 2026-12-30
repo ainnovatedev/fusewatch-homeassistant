@@ -60,3 +60,28 @@ terugsturen in Fusewatch nog niet aan.
 
 **Wil je stoppen?** Maak het veld leeg. Wat al verstuurd is, blijft in Fusewatch staan. Trek je de meetsleutel in
 Fusewatch in, dan worden die meterstanden gewist.
+
+## 5. Eigen dashboard en automatiseringen
+
+Hier hoef je niets in te stellen. De getallen op de Fusewatch-pagina zijn ook sensoren:
+
+| Naam | Entiteit | Wat is het |
+|---|---|---|
+| Zon vandaag | `sensor.fusewatch_solar_today` | kWh van je zonnepanelen |
+| Huis vandaag | `sensor.fusewatch_house_today` | kWh die je huis verbruikte |
+| Uit net vandaag | `sensor.fusewatch_grid_import_today` | kWh van het net |
+| Naar net vandaag | `sensor.fusewatch_grid_export_today` | kWh naar het net |
+| In de accu vandaag | `sensor.fusewatch_battery_charge_today` | kWh de accu in |
+| Uit de accu vandaag | `sensor.fusewatch_battery_discharge_today` | kWh de accu uit |
+| Accuwinst vandaag | `sensor.fusewatch_battery_gain_today` | Euro; onder nul kostte de accu geld |
+| Accuwinst deze maand | `sensor.fusewatch_battery_gain_month` | Euro; onder nul kostte de accu geld |
+| Accuwinst dit jaar | `sensor.fusewatch_battery_gain_year` | Euro; onder nul kostte de accu geld |
+| Goedkoopst vanaf nu: begin | `sensor.fusewatch_cheapest_start` | Tijd waarop de goedkoopste uren beginnen |
+| Goedkoopst vanaf nu: einde | `sensor.fusewatch_cheapest_end` | Tijd waarop ze eindigen |
+| Goedkoopst vanaf nu: prijs | `sensor.fusewatch_cheapest_price` | Laagste prijs in euro per kWh |
+
+**Waarom is een totaal soms niet beschikbaar?** Vlak na middernacht wacht Home Assistant op de eerste getallen van de
+nieuwe dag. Dat duurt meestal een paar minuten.
+
+**Wanneer is het goedkoopst?** Dit kijkt alleen naar vandaag, vanaf nu, en schuift elk kwartier mee. Blijft de prijs
+gelijk, dan is er geen waarde. Goedkoopst kan afwijken van het beste moment, want dat kiest Fusewatch zelf.

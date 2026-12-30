@@ -234,6 +234,33 @@
       "battery_energy": {
         "name": "Energy in the battery"
       },
+      "solar_today": {
+        "name": "Solar today"
+      },
+      "house_today": {
+        "name": "Home today"
+      },
+      "grid_import_today": {
+        "name": "From grid today"
+      },
+      "grid_export_today": {
+        "name": "To grid today"
+      },
+      "battery_charge_today": {
+        "name": "To battery today"
+      },
+      "battery_discharge_today": {
+        "name": "From battery today"
+      },
+      "battery_gain_today": {
+        "name": "Battery gain today"
+      },
+      "battery_gain_month": {
+        "name": "Battery gain this month"
+      },
+      "battery_gain_year": {
+        "name": "Battery gain this year"
+      },
       "grid_power": {
         "name": "Grid power"
       },
@@ -290,6 +317,15 @@
             "name": "Prices"
           }
         }
+      },
+      "cheapest_start": {
+        "name": "Cheapest from now on: start"
+      },
+      "cheapest_end": {
+        "name": "Cheapest from now on: end"
+      },
+      "cheapest_price": {
+        "name": "Cheapest from now on: price"
       },
       "electricity_cost_today": {
         "name": "Electricity cost today",

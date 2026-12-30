@@ -15,6 +15,8 @@ const TEXTS = {
     until: "tot {time}",
     from: "vanaf {time} {what}",
     then: "daarna {what}",
+    from_time: "vanaf {time}",
+    later: "Straks",
     flow: "Stroom nu",
     last_flow: "Laatst gemeten stroom",
     from_grid: "Uit net",
@@ -52,6 +54,17 @@ const TEXTS = {
     no_prices: "De prijzen zijn nu niet bekend.",
     no_tomorrow: "De prijzen van morgen zijn nog niet bekend.",
     chart: "Prijs per kwartier, {day}",
+    cheapest_today: "Goedkoopst vanaf nu",
+    dearest_today: "Duurst vanaf nu",
+    flat_today: "Vanaf nu steeds {price}",
+    cheapest_tomorrow: "Goedkoopst",
+    dearest_tomorrow: "Duurst",
+    flat_tomorrow: "De hele dag {price}",
+    cheapest_forecast: "Verwacht goedkoopst",
+    dearest_forecast: "Verwacht duurst",
+    flat_forecast: "Verwacht de hele dag {price}",
+    price_from: "vanaf {price}",
+    price_up_to: "tot {price}",
     costs: "Kosten per dag",
     cost_item: "Post",
     electricity_usage: "Stroom verbruik",
@@ -87,13 +100,15 @@ const TEXTS = {
     solar_measured: "Zon gemeten",
     line_measured: "Lading gemeten (% rechts)",
     line_expected: "Lading verwacht (% rechts)",
-    gain: "Accuwinst vandaag",
+    gain_today: "Accuwinst vandaag",
+    gain_month: "Accuwinst deze maand",
+    gain_year: "Accuwinst dit jaar",
     provisional: "voorlopig",
     gain_carried: "Lading die naar morgen gaat: {amount}. Die zit er al in.",
     gain_apart: "Telt niet mee in het totaal hierboven.",
     day: "Verloop van vandaag",
     day_chart: "Gemeten verloop van vandaag",
-    day_battery: "Vandaag {charged} in de accu en {discharged} eruit.",
+    measured_at: "Gemeten om {time}",
     charge_level: "Lading",
     no_agents: "Er is nog geen agent. Voeg Fusewatch toe bij Apparaten en diensten.",
   },
@@ -113,6 +128,8 @@ const TEXTS = {
     until: "until {time}",
     from: "from {time} {what}",
     then: "then {what}",
+    from_time: "from {time}",
+    later: "Coming up",
     flow: "Power now",
     last_flow: "Last measured power",
     from_grid: "From grid",
@@ -150,6 +167,17 @@ const TEXTS = {
     no_prices: "The prices are not known now.",
     no_tomorrow: "The prices for tomorrow are not known yet.",
     chart: "Price per quarter of an hour, {day}",
+    cheapest_today: "Cheapest from now on",
+    dearest_today: "Priciest from now on",
+    flat_today: "From now on always {price}",
+    cheapest_tomorrow: "Cheapest",
+    dearest_tomorrow: "Priciest",
+    flat_tomorrow: "{price} all day",
+    cheapest_forecast: "Expected cheapest",
+    dearest_forecast: "Expected priciest",
+    flat_forecast: "Expected {price} all day",
+    price_from: "from {price}",
+    price_up_to: "up to {price}",
     costs: "Costs per day",
     cost_item: "Item",
     electricity_usage: "Electricity used",
@@ -185,13 +213,15 @@ const TEXTS = {
     solar_measured: "Measured solar",
     line_measured: "Charge measured (% on the right)",
     line_expected: "Charge expected (% on the right)",
-    gain: "Battery gain today",
+    gain_today: "Battery gain today",
+    gain_month: "Battery gain this month",
+    gain_year: "Battery gain this year",
     provisional: "provisional",
     gain_carried: "Charge carried over to tomorrow: {amount}. That is already included.",
     gain_apart: "Does not count towards the total above.",
     day: "Today so far",
     day_chart: "Measured course of today",
-    day_battery: "Today {charged} into the battery and {discharged} out of it.",
+    measured_at: "Measured at {time}",
     charge_level: "Charge",
     no_agents: "There is no agent yet. Add Fusewatch under Devices & services.",
   },
@@ -207,6 +237,12 @@ const KINDS = {
 };
 const PLAN_KINDS = { house: "normal", solar: "sun", hold: "hold", charge: "charge", sell: "sell", idle: "rest" };
 const DAY_ROWS = { solar: "solar_w", house: "house_w", grid: "grid_w", battery: "battery_w", charge_level: "battery_soc" };
+const DAY_TOTALS = {
+  solar_today_kwh: "solar", house_today_kwh: "house", grid_import_today_kwh: "from_grid",
+  grid_export_today_kwh: "to_grid", battery_charge_today_kwh: "to_battery", battery_discharge_today_kwh: "from_battery",
+};
+// More steps ahead than this is a list nobody reads.
+const STEPS_MAX = 6;
 // The history has a point every 5 minutes or so; a longer silence is a gap.
 const GAP_S = 900;
 // Below this the battery or a line counts as still, as on Live.
@@ -381,13 +417,21 @@ p { margin: 0; overflow-wrap: anywhere; }
 .answer { font-size: 20px; font-weight: 500; }
 .answer.on { padding: 0 12px; border-radius: 16px; color: var(--text-primary-color); background: var(--primary-color); }
 .changed { margin-top: 4px; }
+.steps { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 4px 0 0; padding: 0; list-style: none; }
+.step { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; font-variant-numeric: tabular-nums; }
+.step .swatch { margin-right: 8px; }
 .reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 .reading strong { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; margin-top: 12px; }
 .charts h3 { margin: 0 0 4px; font-size: 14px; font-weight: 500; }
 .charts h3 span { font-size: 12px; font-weight: 400; }
+.extremes { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; font-variant-numeric: tabular-nums; }
+.extremes strong { font-weight: 500; text-align: right; }
 .scaled { position: relative; padding-right: 36px; }
+.priced { position: relative; margin-top: 26px; padding-left: 42px; }
+.priced.scaled { padding-right: 42px; }
 .scale { position: absolute; top: 0; right: 0; height: 150px; font-size: 11px; line-height: 14px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+.cents { right: auto; left: 0; width: 36px; }
 .scale span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
 .plot { position: relative; height: 150px; border-radius: 4px; cursor: crosshair; touch-action: pan-y; }
 .plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -412,6 +456,7 @@ p { margin: 0; overflow-wrap: anywhere; }
 .swatch.solar-parts { background: linear-gradient(var(--fw-solar-house) 60%, var(--fw-solar-battery) 60%); }
 .sample { width: 18px; border-top: 2px solid var(--primary-text-color); }
 .sample.dashed { border-top-style: dashed; }
+.level { stroke: var(--divider-color); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .zero { stroke: var(--secondary-text-color); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .mark { position: absolute; top: -18px; transform: translateX(-50%); font-size: 12px; line-height: 16px; color: var(--primary-text-color); pointer-events: none; }
 .mark::after { content: ""; position: absolute; top: 16px; left: 50%; height: 152px; border-left: 1px dashed var(--primary-text-color); opacity: .55; }
@@ -428,10 +473,13 @@ tr.sum th, tr.sum td { font-weight: 600; }
 table + p { margin-top: 8px; }
 .gain { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; align-items: baseline; margin-top: 16px; padding: 12px; border: 1px solid var(--divider-color); border-radius: 8px; }
 .gain h3 { margin: 0; font-size: 14px; font-weight: 500; }
-.gain strong { font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.gain strong { text-align: right; font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .gain strong.muted { font-weight: 400; }
 .gain p { grid-column: 1 / -1; }
-.reading-time { margin-top: 12px; font-size: 20px; }
+.day-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; margin-top: 12px; }
+.day-totals span { display: block; color: var(--secondary-text-color); }
+.day-totals strong { font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.reading-time { margin-top: 20px; font-size: 16px; }
 .reading-time strong { font-weight: 500; font-variant-numeric: tabular-nums; }
 .day { margin-top: -4px; border-radius: 4px; cursor: crosshair; touch-action: pan-y; }
 .row { --c: var(--fw-battery); margin-top: 12px; }
@@ -545,7 +593,7 @@ class FusewatchPanel extends HTMLElement {
     this._unreachable = false;
     this._entryId = undefined;
     this._live = undefined;
-    this._showDay = false;
+    this._showDay = true;
     this._showSensors = false;
     this._seen = [];
   }
@@ -629,7 +677,7 @@ class FusewatchPanel extends HTMLElement {
     const { live, received_ts: received } = this._live || {};
     if (!live) return {};
     if (!isNumber(received) || this._day(received) === this._day(Date.now() / 1000)) return live;
-    return Object.fromEntries(Object.entries(live).filter(([key]) => !/_today_|carry_over/.test(key)));
+    return Object.fromEntries(Object.entries(live).filter(([key]) => !/_today_|carry_over|battery_gain_/.test(key)));
   }
 
   _needsKey() {
@@ -999,12 +1047,40 @@ class FusewatchPanel extends HTMLElement {
     return { mode, what: this._t(mode), until, then: next && this._t("then", { what: this._t(next) }) };
   }
 
+  // What comes after the step that runs now, from the same source as the colours in the chart.
+  _steps(states) {
+    if (states.agent_online?.state === "off" || states.mode?.state === "none") return [];
+    const nowTs = Math.floor(Date.now() / 1000 / QUARTER) * QUARTER;
+    const kinds = this._kinds(this._plan(states), nowTs);
+    const quarters = list(this._liveData().plan)
+      .filter((quarter) => isNumber(quarter?.start_ts) && quarter.start_ts >= nowTs)
+      .sort((a, b) => a.start_ts - b.start_ts);
+    const steps = [];
+    for (const { start_ts: ts, state } of quarters) {
+      const kind = kinds.get(ts) ?? PLAN_KINDS[state];
+      const last = steps[steps.length - 1];
+      if (!kind) continue;
+      if (last?.end === ts && last.kind === kind) last.end += QUARTER;
+      else steps.push({ kind, start: ts, end: ts + QUARTER });
+    }
+    // Where the plan ends is not where the last step ends.
+    if (steps.length) steps[steps.length - 1].end = undefined;
+    return steps.filter(({ start }) => start > nowTs).slice(0, STEPS_MAX);
+  }
+
+  _stepTime({ start, end }) {
+    const day = this._day(start) === this._day(Date.now() / 1000) ? "" : `${this._t("tomorrow").toLowerCase()} `;
+    const time = this._time(start);
+    return `${day}${end ? `${time}–${this._time(end)}` : this._t("from_time", { time })}`;
+  }
+
   _adviceCard(states) {
     const card = el("section", { class: "card advice" });
     const doing = this._doing(states);
     const current = states.agent_online?.state === "on";
     const { headline, plan_changed_ts: changedTs, plan_changed_text: changed } = current ? this._liveData() : {};
     const warning = beyondFigures(headline);
+    const steps = this._steps(states);
     if (warning) card.append(el("div", { class: "moment" }, el("p", {}, warning)));
     // Live tells this for an hour; data that stopped coming in must not stretch that.
     const changedLine = changed && Date.now() / 1000 - changedTs < HOUR
@@ -1014,9 +1090,15 @@ class FusewatchPanel extends HTMLElement {
       card.append(el("div", { class: "moment" },
         el("h2", {}, doing.until ? `${now} ${doing.until}` : now),
         el("p", { class: "doing" }, el("i", { class: `swatch ${doing.mode}` }), capital(doing.what)),
-        doing.then ? el("p", { class: "muted" }, doing.then) : undefined, changedLine));
+        doing.then && !steps.length ? el("p", { class: "muted" }, doing.then) : undefined, changedLine));
     } else if (changedLine) {
       card.append(el("div", { class: "moment" }, changedLine));
+    }
+    if (steps.length) {
+      card.append(el("div", { class: "moment" }, el("h2", {}, this._t("later")),
+        el("ul", { class: "steps" }, ...steps.map((step) => el("li", { class: "step" },
+          el("span", {}, el("i", { class: `swatch ${step.kind}` }), this._stepTime(step)),
+          el("span", {}, this._t(KINDS[step.kind])))))));
     }
     const rows = [
       ["cheap", states.good_moment, states.best_moment_text],
@@ -1069,7 +1151,7 @@ class FusewatchPanel extends HTMLElement {
     const solar = this._solar(nowTs);
     const all = [...days.today, ...days.tomorrow];
     const values = all.flatMap((price) => [price.buy_eur_kwh, price.low_eur_kwh, price.high_eur_kwh]).filter(isNumber);
-    const scale = { top: Math.max(0.01, ...values), bottom: Math.min(0, ...values) };
+    const scale = this._priceScale(values);
     const reading = el("div", { class: "reading" });
     const charts = el("div", { class: "charts" });
     const bars = new Map();
@@ -1082,7 +1164,7 @@ class FusewatchPanel extends HTMLElement {
     for (const [name, prices] of Object.entries(days)) {
       const title = el("h3", {}, this._t(name));
       if (prices[0]?.forecast) title.append(el("span", { class: "muted" }, ` · ${this._t("forecast")}`));
-      charts.append(el("div", {}, title, prices.length
+      charts.append(el("div", {}, title, this._extremes(name, prices, nowTs), prices.length
         ? this._chart(name, prices, scale, nowTs, kinds, charges, solar, bars, show, describe)
         : el("p", { class: "muted" }, this._t(name === "today" ? "no_prices" : "no_tomorrow"))));
     }
@@ -1107,6 +1189,46 @@ class FusewatchPanel extends HTMLElement {
     }
     if (legend.length) card.append(el("div", { class: "legend" }, ...legend));
     return card;
+  }
+
+  // From a round number of cents below the lowest price to one above the highest, never without zero.
+  _priceScale(values) {
+    const [low, high] = [Math.min(0, ...values) * 100, Math.max(0.01, ...values) * 100];
+    const rough = (high - low) / 5;
+    const unit = 10 ** Math.floor(Math.log10(rough));
+    const step = [1, 2, 5, 10].find((times) => rough <= times * unit + 1e-9) * unit;
+    const [first, last] = [Math.floor(low / step + 1e-9), Math.ceil(high / step - 1e-9)];
+    const levels = Array.from({ length: last - first + 1 }, (_, i) => ((last - i) * step) / 100);
+    return { levels, top: levels[0], bottom: levels[levels.length - 1], digits: step < 1 ? 1 : 0 };
+  }
+
+  // The cheapest and the dearest hours in words; of today only what is still to come.
+  _extremes(name, prices, nowTs) {
+    const ahead = prices.filter((price) => price.start_ts + price.length > nowTs);
+    if (!ahead.length) return undefined;
+    const kind = ahead[0].forecast ? "forecast" : name;
+    const values = ahead.map((price) => price.buy_eur_kwh);
+    const [low, high] = [Math.min(...values), Math.max(...values)];
+    if (this._cents(low) === this._cents(high)) {
+      return el("p", { class: "extremes" }, this._t(`flat_${kind}`, { price: this._cents(low) }));
+    }
+    // Hours that hardly differ from the best or the worst price belong to it.
+    const near = (high - low) / 10;
+    const row = (label, value, bound) => {
+      const fits = (price) => price && Math.abs(price.buy_eur_kwh - value) <= near;
+      let from = values.indexOf(value);
+      let to = from;
+      while (fits(ahead[from - 1]) && ahead[from - 1].start_ts + ahead[from - 1].length === ahead[from].start_ts) from -= 1;
+      while (fits(ahead[to + 1]) && ahead[to].start_ts + ahead[to].length === ahead[to + 1].start_ts) to += 1;
+      const price = this._cents(value);
+      const same = ahead.slice(from, to + 1).every((item) => this._cents(item.buy_eur_kwh) === price);
+      const start = ahead[from].start_ts;
+      const time = `${start === nowTs ? this._t("now") : this._time(start)}–${this._time(ahead[to].start_ts + ahead[to].length)}`;
+      return [el("span", { class: "muted" }, this._t(`${label}_${kind}`)),
+        el("strong", {}, `${time} · ${same ? price : this._t(bound, { price })}`)];
+    };
+    return el("div", { class: "extremes" },
+      ...row("cheapest", low, "price_from"), ...row("dearest", high, "price_up_to"));
   }
 
   // The sentence for one quarter, and what is said more quietly behind it.
@@ -1150,6 +1272,9 @@ class FusewatchPanel extends HTMLElement {
     });
     const drawing = svg("svg", { viewBox: `0 0 ${slots} 100`, preserveAspectRatio: "none", "aria-hidden": "true" });
     const hours = el("div", { class: "hours", "aria-hidden": "true" });
+    for (const level of scale.levels) {
+      drawing.append(svg("line", { class: "level", x1: 0, x2: slots, y1: y(level), y2: y(level) }));
+    }
     for (const price of prices) {
       const slot = (price.start_ts - first) / QUARTER;
       const value = price.buy_eur_kwh;
@@ -1204,8 +1329,10 @@ class FusewatchPanel extends HTMLElement {
     };
     this._pointing(plot, point, () => this._readNow(show, bars, nowTs));
     this._stepping(plot, () => index, prices.length - 1, choose);
-    return el("div", { class: Object.keys(lines).length ? "scaled" : undefined }, plot, hours,
-      Object.keys(lines).length ? this._scale([["100%", 0], ["50%", 50], ["0%", 100]]) : undefined);
+    const charged = Object.keys(lines).length > 0;
+    return el("div", { class: charged ? "priced scaled" : "priced" }, plot, hours,
+      this._scale(scale.levels.map((level) => [`${this._number(level * 100, scale.digits)} ct`, y(level)]), "cents"),
+      charged ? this._scale([[this._t("battery").toLowerCase(), -11], ["100%", 0], ["50%", 50], ["0%", 100]], "percents") : undefined);
   }
 
   // From zero towards the price: first what went into the battery, then what the house used.
@@ -1256,8 +1383,8 @@ class FusewatchPanel extends HTMLElement {
     return lines;
   }
 
-  _scale(labels) {
-    const scale = el("div", { class: "scale", "aria-hidden": "true" });
+  _scale(labels, side) {
+    const scale = el("div", { class: side ? `scale ${side}` : "scale", "aria-hidden": "true" });
     for (const [text, top] of labels) {
       const label = el("span", {}, text);
       label.style.top = `${top}%`;
@@ -1345,28 +1472,45 @@ class FusewatchPanel extends HTMLElement {
 
   // Already part of what electricity costs, so never a row in the table.
   _gain(hasTotal) {
-    const { battery_gain_today_eur: gain, battery_carry_over_eur: carried } = this._liveData();
-    if (!isNumber(gain)) return [];
+    const data = this._liveData();
+    const rows = ["today", "month", "year"].map((period) => [period, data[`battery_gain_${period}_eur`]])
+      .filter(([, gain]) => isNumber(gain));
+    if (!rows.length) return [];
     // Grey and provisional as on Live, as long as part of it is charge that is not used yet.
-    const open = isNumber(carried);
+    const carried = data.battery_carry_over_eur;
+    const open = rows[0][0] === "today" && isNumber(carried);
     const notes = [
       open ? this._t("gain_carried", { amount: this._euros(carried) }) : "", hasTotal ? this._t("gain_apart") : "",
     ].filter(Boolean).join(" ");
-    return [el("div", { class: "gain" }, el("h3", {}, this._t("gain")),
-      el("strong", { class: open ? "muted" : undefined }, `${this._euros(gain)}${open ? ` ${this._t("provisional")}` : ""}`),
-      notes ? el("p", { class: "muted" }, notes) : undefined)];
+    return [el("div", { class: "gain" }, ...rows.flatMap(([period, gain]) => {
+      const provisional = open && period === "today";
+      return [el("h3", {}, this._t(`gain_${period}`)), el("strong", { class: provisional ? "muted" : undefined },
+        `${this._euros(gain)}${provisional ? ` ${this._t("provisional")}` : ""}`)];
+    }), notes ? el("p", { class: "muted" }, notes) : undefined)];
   }
 
   /* Today so far */
 
   _dayCard() {
     const data = this._liveData();
+    const totals = Object.entries(DAY_TOTALS).filter(([key]) => isNumber(data[key]))
+      .map(([key, name]) => el("div", {}, el("span", {}, this._t(name)), el("strong", {}, this._kwh(data[key]))));
+    const chart = this._dayChart(data);
+    if (!totals.length && !chart.length) return undefined;
+    const details = el("details", this._showDay ? { open: "" } : {},
+      el("summary", { id: "day-summary" }, this._t("day")),
+      totals.length ? el("div", { class: "day-totals" }, ...totals) : undefined, ...chart);
+    details.addEventListener("toggle", () => { this._showDay = details.open; });
+    return el("section", { class: "card wide" }, details);
+  }
+
+  _dayChart(data) {
     const today = this._day(Date.now() / 1000);
     const points = list(data.history)
       .filter((point) => isNumber(point?.start_ts) && this._day(point.start_ts) === today)
       .sort((a, b) => a.start_ts - b.start_ts);
     const rows = Object.entries(DAY_ROWS).filter(([, key]) => points.some((point) => isNumber(point[key])));
-    if (points.length < 2 || !rows.length) return undefined;
+    if (points.length < 2 || !rows.length) return [];
 
     const start = this._midnight(points[0].start_ts);
     const end = Math.ceil((points[points.length - 1].start_ts + 1) / HOUR) * HOUR;
@@ -1389,7 +1533,7 @@ class FusewatchPanel extends HTMLElement {
     const choose = (next) => {
       index = Math.min(Math.max(next, 0), points.length - 1);
       const time = this._time(points[index].start_ts);
-      reading.replaceChildren(time);
+      reading.replaceChildren(this._t("measured_at", { time }));
       const spoken = drawn.map((row) => row.show(points[index]));
       day.setAttribute("aria-valuenow", index);
       day.setAttribute("aria-valuetext", [time, ...spoken].join(", "));
@@ -1411,14 +1555,7 @@ class FusewatchPanel extends HTMLElement {
     });
     this._stepping(day, () => index, points.length - 1, pick);
 
-    const { battery_charge_today_kwh: charged, battery_discharge_today_kwh: discharged } = data;
-    const details = el("details", this._showDay ? { open: "" } : {},
-      el("summary", { id: "day-summary" }, this._t("day")),
-      isNumber(charged) && isNumber(discharged) ? el("p", { class: "muted" },
-        this._t("day_battery", { charged: this._kwh(charged), discharged: this._kwh(discharged) })) : undefined,
-      el("div", { class: "reading-time" }, reading), day);
-    details.addEventListener("toggle", () => { this._showDay = details.open; });
-    return el("section", { class: "card wide" }, details);
+    return [el("div", { class: "reading-time" }, reading), day];
   }
 
   // Each has its own scale: next to a battery of 15 kW a house of 400 W would be a flat line.
@@ -1426,8 +1563,11 @@ class FusewatchPanel extends HTMLElement {
     const percent = key === "battery_soc";
     const values = points.map((point) => point[key]).filter(isNumber);
     const low = Math.min(...values);
-    const top = percent ? 100 : roundUp(Math.max(500, ...values));
-    const bottom = percent || low > -IDLE_W ? 0 : -roundUp(Math.max(500, -low));
+    const high = Math.max(500, ...values);
+    const below = percent || low > -IDLE_W ? 0 : Math.max(500, -low);
+    // With a third of the longest side on the other one, the figures stay clear of the zero.
+    const top = percent ? 100 : roundUp(Math.max(high, roundUp(below || 1) / 3));
+    const bottom = below ? -roundUp(Math.max(below, top / 3)) : 0;
     const y = (value) => ((top - Math.max(value, bottom)) / (top - bottom)) * 100;
     const x = (ts) => part(ts) * 1000;
 

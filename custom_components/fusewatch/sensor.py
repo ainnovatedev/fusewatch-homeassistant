@@ -1,10 +1,11 @@
-"""Measurements, best moments and the price of an agent."""
+"""Measurements, totals, best moments and the price of an agent."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
-from typing import Any
+from typing import Any, NamedTuple
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -28,7 +29,7 @@ from homeassistant.util import dt as dt_util
 
 from .coordinator import FusewatchConfigEntry
 from .cost_tracker import CostTracker
-from .costs import DayCost
+from .costs import DayCost, day_bounds, day_of
 from .entity import FusewatchEntity, section
 
 PARALLEL_UPDATES = 0
@@ -57,6 +58,58 @@ def _mode(data: dict[str, Any]) -> str | None:
         return NO_MODE
     mode = data.get("mode")
     return mode if mode in MODES else None
+
+
+def _prices(data: dict[str, Any]) -> list[dict[str, Any]]:
+    prices = data.get("prices")
+    if not isinstance(prices, list):
+        return []
+    return [price for price in prices if isinstance(price, dict)]
+
+
+class Cheapest(NamedTuple):
+    """The cheapest hours that are still to come today."""
+
+    start: datetime
+    end: datetime
+    price: float
+
+
+def _shown_cents(price: float) -> Decimal:
+    return Decimal(price * 100).quantize(Decimal("0.1"), ROUND_HALF_UP)
+
+
+def _cheapest(prices: list[dict[str, Any]]) -> Cheapest | None:
+    """Return what the page calls cheapest from now on: _extremes in the panel."""
+    now = dt_util.now()
+    known = {
+        price["start_ts"]: price["buy_eur_kwh"]
+        for price in prices
+        if _number(price.get("start_ts")) is not None
+        and _number(price.get("buy_eur_kwh")) is not None
+    }
+    ahead = {
+        ts: known[ts]
+        for ts in sorted(known)
+        if ts + QUARTER_SECONDS > now.timestamp()
+        and dt_util.as_local(dt_util.utc_from_timestamp(ts)).date() == now.date()
+    }
+    if not ahead:
+        return None
+    low, high = min(ahead.values()), max(ahead.values())
+    if _shown_cents(low) == _shown_cents(high):
+        return None
+    # Quarters that hardly differ from the lowest price belong to it.
+    near = (high - low) / 10
+    start = next(ts for ts, price in ahead.items() if price == low)
+    end = start + QUARTER_SECONDS
+    while ahead.get(start - QUARTER_SECONDS, high) - low <= near:
+        start -= QUARTER_SECONDS
+    while ahead.get(end, high) - low <= near:
+        end += QUARTER_SECONDS
+    return Cheapest(
+        dt_util.utc_from_timestamp(start), dt_util.utc_from_timestamp(end), low
+    )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -157,6 +210,53 @@ LIVE_SENSORS = (
         value_fn=lambda live: _number(live.get("battery_kwh")),
     ),
 )
+
+
+@dataclass(frozen=True, kw_only=True)
+class FusewatchTotalDescription(FusewatchSensorDescription):
+    """A total and the first day that counts in it."""
+
+    state_class: SensorStateClass = SensorStateClass.TOTAL
+    since: Callable[[date], date] = lambda today: today
+
+
+def _energy_today(key: str) -> FusewatchTotalDescription:
+    return FusewatchTotalDescription(
+        key=key,
+        translation_key=key,
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=1,
+        value_fn=lambda live: _number(live.get(f"{key}_kwh")),
+    )
+
+
+def _battery_gain(
+    period: str, since: Callable[[date], date]
+) -> FusewatchTotalDescription:
+    key = f"battery_gain_{period}"
+    return FusewatchTotalDescription(
+        key=key,
+        translation_key=key,
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement="EUR",
+        suggested_display_precision=2,
+        value_fn=lambda live: _number(live.get(f"{key}_eur")),
+        since=since,
+    )
+
+
+TOTAL_SENSORS = (
+    _energy_today("solar_today"),
+    _energy_today("house_today"),
+    _energy_today("grid_import_today"),
+    _energy_today("grid_export_today"),
+    _energy_today("battery_charge_today"),
+    _energy_today("battery_discharge_today"),
+    _battery_gain("today", lambda today: today),
+    _battery_gain("month", lambda today: today.replace(day=1)),
+    _battery_gain("year", lambda today: today.replace(month=1, day=1)),
+)
 MODE = FusewatchSensorDescription(
     key="mode",
     translation_key="mode",
@@ -170,6 +270,37 @@ PRICE_NOW = SensorEntityDescription(
     state_class=SensorStateClass.MEASUREMENT,
     native_unit_of_measurement="EUR/kWh",
     suggested_display_precision=3,
+)
+
+
+@dataclass(frozen=True, kw_only=True)
+class FusewatchCheapestDescription(SensorEntityDescription):
+    """One fact about the cheapest hours."""
+
+    value_fn: Callable[[Cheapest], datetime | float]
+
+
+CHEAPEST_SENSORS = (
+    FusewatchCheapestDescription(
+        key="cheapest_start",
+        translation_key="cheapest_start",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda cheapest: cheapest.start,
+    ),
+    FusewatchCheapestDescription(
+        key="cheapest_end",
+        translation_key="cheapest_end",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda cheapest: cheapest.end,
+    ),
+    FusewatchCheapestDescription(
+        key="cheapest_price",
+        translation_key="cheapest_price",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="EUR/kWh",
+        suggested_display_precision=3,
+        value_fn=lambda cheapest: cheapest.price,
+    ),
 )
 
 
@@ -215,8 +346,10 @@ async def async_setup_entry(
         [
             *(FusewatchSensor(coordinator, description) for description in SENSORS),
             *(FusewatchLiveSensor(coordinator, item) for item in LIVE_SENSORS),
+            *(FusewatchTotalSensor(coordinator, item) for item in TOTAL_SENSORS),
             FusewatchModeSensor(coordinator, MODE),
             FusewatchPriceSensor(coordinator, PRICE_NOW),
+            *(FusewatchCheapestSensor(coordinator, item) for item in CHEAPEST_SENSORS),
             *(FusewatchCostSensor(coordinator, description) for description in costs),
         ]
     )
@@ -266,11 +399,10 @@ class FusewatchModeSensor(FusewatchSensor):
         }
 
 
-class FusewatchPriceSensor(FusewatchEntity, SensorEntity):
-    """The purchase price of the current quarter."""
+class FusewatchQuarterSensor(FusewatchEntity, SensorEntity):
+    """A value that depends on the clock."""
 
     _platform = Platform.SENSOR
-    _unrecorded_attributes = frozenset({"prices"})
 
     async def async_added_to_hass(self) -> None:
         """Change on the quarter instead of at the next poll."""
@@ -285,18 +417,55 @@ class FusewatchPriceSensor(FusewatchEntity, SensorEntity):
     def _async_quarter_started(self, now: datetime) -> None:
         self.async_write_ha_state()
 
+
+class FusewatchTotalSensor(FusewatchQuarterSensor):
+    """A total of today, this month or this year; without a value after midnight."""
+
+    entity_description: FusewatchTotalDescription
+
     @property
-    def _prices(self) -> list[dict[str, Any]]:
-        prices = self.coordinator.data.get("prices")
-        if not isinstance(prices, list):
-            return []
-        return [price for price in prices if isinstance(price, dict)]
+    def native_value(self) -> float | None:
+        """Return the total, or None when it is missing or of a past day."""
+        today = self.coordinator.live_today
+        return self.entity_description.value_fn(today[1]) if today else None
+
+    @property
+    def last_reset(self) -> datetime | None:
+        """Return the start of the period, so that statistics add up over it."""
+        today = self.coordinator.live_today
+        if today is None:
+            return None
+        start, _ = day_bounds(self.entity_description.since(day_of(today[0])))
+        return dt_util.as_local(dt_util.utc_from_timestamp(start))
+
+    @property
+    def available(self) -> bool:
+        """Return whether there is a total of today."""
+        return super().available and self.native_value is not None
+
+
+class FusewatchCheapestSensor(FusewatchQuarterSensor):
+    """The cheapest hours from now on, as on the page."""
+
+    entity_description: FusewatchCheapestDescription
+
+    @property
+    def native_value(self) -> datetime | float | None:
+        """Return the value, or None without prices or when all are the same."""
+        cheapest = _cheapest(_prices(self.coordinator.data))
+        return self.entity_description.value_fn(cheapest) if cheapest else None
+
+
+class FusewatchPriceSensor(FusewatchQuarterSensor):
+    """The purchase price of the current quarter."""
+
+    _unrecorded_attributes = frozenset({"prices"})
 
     @property
     def native_value(self) -> float | None:
         """Return the price now, or None when this quarter is not in the list."""
         quarter = int(dt_util.utcnow().timestamp()) // QUARTER_SECONDS * QUARTER_SECONDS
-        for price in self._prices:
+        for price in _prices(self.coordinator.data):
             if price.get("start_ts") == quarter:
                 return _number(price.get("buy_eur_kwh"))
         return None
@@ -304,7 +473,7 @@ class FusewatchPriceSensor(FusewatchEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the known prices of today and tomorrow."""
-        return {"prices": self._prices}
+        return {"prices": _prices(self.coordinator.data)}
 
 
 class FusewatchCostSensor(FusewatchEntity, SensorEntity):
